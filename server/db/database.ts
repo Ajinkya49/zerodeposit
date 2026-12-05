@@ -2,8 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+export function resolveDefaultDbPath(): string {
+  const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+  return isVercel
+    ? path.join('/tmp', 'zerodeposit.sqlite')
+    : path.resolve(process.cwd(), 'data', 'zerodeposit.sqlite');
+}
+
 export function createDatabase(dbPath?: string): DatabaseSync {
-  const resolvedPath = dbPath || path.resolve(process.cwd(), 'data', 'zerodeposit.sqlite');
+  const resolvedPath = dbPath || resolveDefaultDbPath();
   if (resolvedPath !== ':memory:') {
     fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
   }
@@ -218,6 +225,15 @@ export function runMigrations(db: DatabaseSync): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS waitlist_leads (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      city TEXT NOT NULL,
+      role TEXT NOT NULL,
+      mode TEXT NOT NULL DEFAULT 'waitlist' CHECK (mode IN ('waitlist', 'talk', 'partner')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE INDEX IF NOT EXISTS idx_roles_user ON roles(user_id);
     CREATE INDEX IF NOT EXISTS idx_properties_landlord ON properties(landlord_id);
     CREATE INDEX IF NOT EXISTS idx_properties_broker ON properties(broker_id);
@@ -230,6 +246,7 @@ export function runMigrations(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_eligibility_pulls_user ON eligibility_data_pulls(user_id);
     CREATE INDEX IF NOT EXISTS idx_eligibility_assessments_user ON eligibility_assessments(user_id);
     CREATE INDEX IF NOT EXISTS idx_audit_record ON audit_log(table_name, record_id);
+    CREATE INDEX IF NOT EXISTS idx_waitlist_email ON waitlist_leads(email);
   `);
 
   // Safe incremental alterations if upgrading an existing Phase 2 SQLite database file

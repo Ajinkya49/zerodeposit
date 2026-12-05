@@ -70,8 +70,12 @@ export async function apiRequest<T>(
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    const fallbackMessage =
+      response.status === 404
+        ? `API route not found (${path}, HTTP 404). Make sure the backend server or Vercel /api function is deployed.`
+        : `Request failed (${response.status})`;
     throw new ApiError(
-      String(data?.error || `Request failed (${response.status})`),
+      String(data?.error || fallbackMessage),
       response.status,
       data?.code ? String(data.code) : undefined
     );

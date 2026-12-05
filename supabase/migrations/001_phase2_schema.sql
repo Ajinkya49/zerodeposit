@@ -4,9 +4,20 @@
 
 create extension if not exists "pgcrypto";
 
-create type public.app_role as enum ('tenant', 'landlord', 'broker', 'ops');
-create type public.lease_status as enum ('draft', 'invited', 'pending_consent', 'active', 'claim_review', 'closed');
-create type public.unit_status as enum ('vacant', 'invited', 'occupied');
+do $$ begin
+  create type public.app_role as enum ('tenant', 'landlord', 'broker', 'ops');
+exception when duplicate_object then null;
+end $$;
+
+do $$ begin
+  create type public.lease_status as enum ('draft', 'invited', 'pending_consent', 'active', 'claim_review', 'closed');
+exception when duplicate_object then null;
+end $$;
+
+do $$ begin
+  create type public.unit_status as enum ('vacant', 'invited', 'occupied');
+exception when duplicate_object then null;
+end $$;
 
 create table if not exists public.users (
   id uuid primary key default gen_random_uuid(),
@@ -125,7 +136,7 @@ create table if not exists public.audit_log (
   actor_role text not null,
   table_name text not null,
   record_id text not null,
-  action text not null check (action in ('INSERT', 'UPDATE', 'DELETE', 'INVITE_ACCEPT', 'CONSENT_SIGN')),
+  action text not null check (action in ('INSERT', 'UPDATE', 'DELETE', 'INVITE_ACCEPT', 'CONSENT_SIGN', 'CONSENT_REVOKE')),
   before_state jsonb,
   after_state jsonb,
   request_id text,
@@ -143,6 +154,30 @@ create table if not exists public.outbox_events (
   processed_at timestamptz
 );
 
+create table if not exists public.claims (
+  id uuid primary key default gen_random_uuid(),
+  lease_id uuid not null references public.leases(id) on delete cascade,
+  filed_by_user_id uuid not null references public.users(id),
+  title text not null,
+  category text not null,
+  amount_inr integer not null check (amount_inr >= 500),
+  notes text not null,
+  status text not null default 'Under 5-Day Tenant Review',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.otp_challenges (
+  id uuid primary key default gen_random_uuid(),
+  phone text not null,
+  otp_hash text not null,
+  salt text not null,
+  provider text not null,
+  expires_at timestamptz not null,
+  attempts integer not null default 0,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists idx_roles_user_id on public.roles(user_id);
 create index if not exists idx_properties_landlord on public.properties(landlord_id);
 create index if not exists idx_properties_broker on public.properties(broker_id);
@@ -153,5 +188,7 @@ create index if not exists idx_parties_lease on public.parties_on_lease(lease_id
 create index if not exists idx_parties_user on public.parties_on_lease(user_id);
 create index if not exists idx_documents_lease on public.documents(lease_id);
 create index if not exists idx_consents_user on public.consents(user_id);
+create index if not exists idx_claims_lease on public.claims(lease_id);
+create index if not exists idx_otp_challenges_phone on public.otp_challenges(phone, created_at desc);
 create index if not exists idx_audit_log_record on public.audit_log(table_name, record_id);
 create index if not exists idx_outbox_status on public.outbox_events(status, created_at);

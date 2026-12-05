@@ -17,13 +17,20 @@ export interface SupabaseJwtClaims {
   exp: number;
 }
 
-// Ephemeral fallback signing secret if SUPABASE_JWT_SECRET is unset (never hardcoded literal)
+// Ephemeral fallback signing secret if neither SUPABASE_JWT_SECRET nor CLERK_SECRET_KEY is configured
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getJwtSecret(): string {
   const configured = process.env.SUPABASE_JWT_SECRET;
   if (configured && configured.trim().length >= 16) {
     return configured.trim();
+  }
+  const clerkSecret = process.env.CLERK_SECRET_KEY;
+  if (clerkSecret && clerkSecret.trim().length >= 16) {
+    return crypto
+      .createHmac('sha256', clerkSecret.trim())
+      .update('zerodeposit-supabase-bridge-v1')
+      .digest('hex');
   }
   return EPHEMERAL_DEV_SECRET;
 }

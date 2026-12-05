@@ -46,17 +46,37 @@ create index if not exists idx_eligibility_assessments_user on public.eligibilit
 alter table public.eligibility_data_pulls enable row level security;
 alter table public.eligibility_assessments enable row level security;
 
+alter table public.audit_log
+  drop constraint if exists audit_log_action_check;
+
+alter table public.audit_log
+  add constraint audit_log_action_check
+  check (action in ('INSERT', 'UPDATE', 'DELETE', 'INVITE_ACCEPT', 'CONSENT_SIGN', 'CONSENT_REVOKE'));
+
+drop policy if exists consents_update_self_revoke on public.consents;
 create policy consents_update_self_revoke on public.consents
   for update using (user_id = public.current_app_user_id() or public.has_app_role('ops'));
 
+drop policy if exists pulls_select_self_or_ops on public.eligibility_data_pulls;
 create policy pulls_select_self_or_ops on public.eligibility_data_pulls
   for select using (user_id = public.current_app_user_id() or public.has_app_role('ops'));
 
+drop policy if exists pulls_insert_self on public.eligibility_data_pulls;
 create policy pulls_insert_self on public.eligibility_data_pulls
   for insert with check (user_id = public.current_app_user_id());
 
+drop policy if exists pulls_update_self_revoke on public.eligibility_data_pulls;
+create policy pulls_update_self_revoke on public.eligibility_data_pulls
+  for update using (user_id = public.current_app_user_id() or public.has_app_role('ops'));
+
+drop policy if exists assessments_select_self_or_ops on public.eligibility_assessments;
 create policy assessments_select_self_or_ops on public.eligibility_assessments
   for select using (user_id = public.current_app_user_id() or public.has_app_role('ops'));
 
+drop policy if exists assessments_insert_self on public.eligibility_assessments;
 create policy assessments_insert_self on public.eligibility_assessments
   for insert with check (user_id = public.current_app_user_id());
+
+drop policy if exists assessments_update_self_revoke on public.eligibility_assessments;
+create policy assessments_update_self_revoke on public.eligibility_assessments
+  for update using (user_id = public.current_app_user_id() or public.has_app_role('ops'));

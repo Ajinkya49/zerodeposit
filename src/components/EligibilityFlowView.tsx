@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -13,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { apiRequest } from '../lib/apiClient';
+import { SMOOTH_EASE } from './AppDrawer';
 
 interface ConsentPurposeMeta {
   code: 'digilocker_ekyc' | 'account_aggregator_cashflow' | 'credit_bureau_soft_pull';
@@ -300,12 +302,26 @@ export function EligibilityFlowView({
       </section>
 
       {error && (
-        <div className="px-6 py-4 bg-error-container/60 border-b border-error/30 flex items-start gap-2.5 text-sm text-on-error-container">
-          <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-          <div>
-            <span className="font-semibold">Action blocked: </span>
-            <span>{error}</span>
+        <div className="px-6 py-4 bg-error-container/60 border-b border-error/30 flex flex-wrap items-center justify-between gap-3 text-sm text-on-error-container">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+            <div>
+              <span className="font-semibold">Action blocked: </span>
+              <span>{error}</span>
+            </div>
           </div>
+          {!allThreeConsentsActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedPurposes(['digilocker_ekyc', 'account_aggregator_cashflow', 'credit_bureau_soft_pull']);
+                void handleGrantConsents();
+              }}
+              className="h-8 px-3 rounded bg-primary text-on-primary font-label text-xs font-medium hover:bg-primary-deep cursor-pointer whitespace-nowrap interactive-press"
+            >
+              Grant 3 DPDP consents now
+            </button>
+          )}
         </div>
       )}
 
@@ -473,7 +489,15 @@ export function EligibilityFlowView({
                 />
               </label>
 
+              <AnimatePresence initial={false}>
               {includeCosigner && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+                  className="overflow-hidden"
+                >
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-outline">
                   <div>
                     <label htmlFor="cosigner-rel" className="block font-label text-[11px] text-on-surface-muted mb-1">
@@ -528,7 +552,9 @@ export function EligibilityFlowView({
                     <span>Co-signer DigiLocker eKYC verified</span>
                   </label>
                 </div>
+                </motion.div>
               )}
+              </AnimatePresence>
             </div>
 
             <button
@@ -563,7 +589,13 @@ export function EligibilityFlowView({
               </p>
             </div>
           ) : (
-            <div className="space-y-5">
+            <motion.div
+              key={`${latestAssessment.id}-${latestAssessment.status}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.24, ease: SMOOTH_EASE }}
+              className="space-y-5"
+            >
               {/* Decision Status Card */}
               <div
                 className={`border rounded-lg p-5 ${
@@ -707,7 +739,7 @@ export function EligibilityFlowView({
                   </p>
                 </div>
               </div>
-            </div>
+            </motion.div>
           )}
         </div>
       </section>

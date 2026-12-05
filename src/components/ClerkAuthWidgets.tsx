@@ -9,7 +9,8 @@ import { useAuth } from '../context/AuthContext';
 import type { AppRole } from '../lib/apiClient';
 
 function getEnvClerkPublishableKey(): string {
-  const raw = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+  const env = import.meta.env as Record<string, string | undefined>;
+  const raw = env.VITE_CLERK_PUBLISHABLE_KEY || env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   if (typeof raw === 'string' && raw.trim().startsWith('pk_')) {
     return raw.trim();
   }
@@ -81,7 +82,10 @@ export function ClerkSsoCallbackPage() {
   }
   return (
     <div className="min-h-screen flex items-center justify-center bg-background text-on-surface p-6">
-      <AuthenticateWithRedirectCallback />
+      <AuthenticateWithRedirectCallback
+        signInFallbackRedirectUrl="/"
+        signUpFallbackRedirectUrl="/"
+      />
     </div>
   );
 }

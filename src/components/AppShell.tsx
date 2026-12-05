@@ -1,19 +1,25 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   FileText,
+  Home,
   Info,
+  LayoutDashboard,
   Link2,
   LogOut,
+  Menu,
   Plus,
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, AppRole } from '../lib/apiClient';
 import { AddPropertyModal } from './AddPropertyModal';
+import { AppDrawer, DrawerNavItem, SMOOTH_EASE } from './AppDrawer';
 import { BrandLogo } from './BrandLogo';
 import { EligibilityFlowView } from './EligibilityFlowView';
 import { InviteLinkModal } from './InviteLinkModal';
@@ -135,8 +141,9 @@ export function AppShell({
   onBackToLanding,
   onRequireSignInForInvite,
 }: AppShellProps) {
-  const { session, pendingInviteToken, setPendingInviteToken, signOut } = useAuth();
+  const { session, pendingInviteToken, setPendingInviteToken, switchRole, signOut } = useAuth();
   const [section, setSection] = useState<ShellSection>(initialSection);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -488,15 +495,66 @@ export function AppShell({
       : []),
   ];
 
+  const sectionIcon = (key: ShellSection) => {
+    switch (key) {
+      case 'overview':
+        return <LayoutDashboard className="w-4 h-4" aria-hidden="true" />;
+      case 'eligibility':
+        return <ShieldCheck className="w-4 h-4" aria-hidden="true" />;
+      case 'leases':
+        return <FileText className="w-4 h-4" aria-hidden="true" />;
+      case 'properties':
+        return <Building2 className="w-4 h-4" aria-hidden="true" />;
+      case 'consents':
+        return <CheckCircle2 className="w-4 h-4" aria-hidden="true" />;
+      case 'ops_audit':
+        return <ClipboardCheck className="w-4 h-4" aria-hidden="true" />;
+    }
+  };
+
+  const drawerNavItems: DrawerNavItem[] = navItems.map((item) => ({
+    id: `shell-${item.key}`,
+    label: item.label,
+    active: section === item.key,
+    icon: sectionIcon(item.key),
+    onClick: () => setSection(item.key),
+  }));
+
+  const drawerSecondaryItems: DrawerNavItem[] = [
+    {
+      id: 'shell-home',
+      label: 'Public landing page',
+      icon: <Home className="w-4 h-4 text-on-surface-muted" aria-hidden="true" />,
+      onClick: onBackToLanding,
+    },
+    {
+      id: 'shell-signout',
+      label: 'Sign out',
+      icon: <LogOut className="w-4 h-4 text-error" aria-hidden="true" />,
+      onClick: () => {
+        signOut();
+        onBackToLanding();
+      },
+    },
+  ];
+
   const totalProtected = leases.reduce((acc, l) => acc + l.guarantee_limit_inr, 0);
   const activeCount = leases.filter((l) => l.status === 'active').length;
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col">
-      {/* Authenticated 3-Zone Sticky Header */}
-      <header className="sticky top-0 z-40 bg-surface border-b border-outline">
-        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-8">
-          <div className="flex items-center gap-4 shrink-0">
+      {/* Authenticated 3-Zone Sticky Header + App Drawer Toggle */}
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-xs border-b border-outline">
+        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-4 md:gap-8">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open workspace drawer"
+              className="w-9 h-9 rounded border border-outline bg-surface flex items-center justify-center text-on-surface hover:bg-surface-subtle transition-colors cursor-pointer shrink-0 interactive-press"
+            >
+              <Menu className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={onBackToLanding}
@@ -507,7 +565,7 @@ export function AppShell({
             </button>
           </div>
 
-          <nav aria-label="Workspace navigation" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Workspace navigation" className="hidden md:flex items-center gap-6 h-full">
             {navItems.map((item) => {
               const active = section === item.key;
               return (
@@ -515,13 +573,19 @@ export function AppShell({
                   key={item.key}
                   type="button"
                   onClick={() => setSection(item.key)}
-                  className={`font-label text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'text-primary underline underline-offset-4'
-                      : 'text-on-surface-muted hover:text-on-surface'
+                  className={`relative h-full inline-flex items-center font-label text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    active ? 'text-primary' : 'text-on-surface-muted hover:text-on-surface'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="workspace-nav-underline"
+                      transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+                      className="absolute bottom-0 inset-x-0 h-0.5 bg-primary"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -538,7 +602,7 @@ export function AppShell({
                 signOut();
                 onBackToLanding();
               }}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-outline bg-surface text-on-surface font-label text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-outline bg-surface text-on-surface font-label text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Sign out</span>
@@ -691,7 +755,14 @@ export function AppShell({
               </div>
             </div>
           ) : (
-            <>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={section}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: SMOOTH_EASE }}
+              >
               {/* Eligibility Tab View */}
               {section === 'eligibility' && (role === 'tenant' || role === 'ops') && (
                 <EligibilityFlowView
@@ -1082,7 +1153,8 @@ export function AppShell({
                   )}
                 </section>
               )}
-            </>
+            </motion.div>
+            </AnimatePresence>
           )}
         </div>
       </main>
@@ -1106,16 +1178,63 @@ export function AppShell({
         }}
       />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-dark-card text-on-dark-card px-4 py-3 rounded-md shadow-lg border border-outline-strong font-label text-sm flex items-center gap-2"
-        >
-          <Info className="w-4 h-4 text-primary-mid shrink-0" aria-hidden="true" />
-          <span>{toast}</span>
-        </div>
-      )}
+      <AppDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Workspace App Drawer"
+        subtitle={`${session.profile?.full_name || 'Member'} · ${role}`}
+        items={drawerNavItems}
+        secondaryItems={drawerSecondaryItems}
+        footer={
+          session.roles.length > 1 ? (
+            <div className="space-y-2">
+              <p className="font-label text-[11px] font-semibold text-on-surface-muted uppercase tracking-wider">
+                Switch Role
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {session.roles.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => {
+                      void switchRole(r);
+                      setDrawerOpen(false);
+                    }}
+                    className={`px-2.5 py-1 rounded font-label text-xs font-medium capitalize cursor-pointer transition-colors ${
+                      r === role
+                        ? 'bg-primary text-on-primary'
+                        : 'bg-surface border border-outline text-on-surface hover:bg-surface-subtle'
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="font-mono text-[11px] text-on-surface-muted">
+              Session scoped via Clerk → Supabase RLS JWT
+            </p>
+          )
+        }
+      />
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 bg-dark-card text-on-dark-card px-4 py-3 rounded-md shadow-lg border border-outline-strong font-label text-sm flex items-center gap-2"
+          >
+            <Info className="w-4 h-4 text-primary-mid shrink-0" aria-hidden="true" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

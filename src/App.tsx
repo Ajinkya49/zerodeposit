@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { SMOOTH_EASE } from './components/AppDrawer';
 import { AppShell, type ShellSection } from './components/AppShell';
 import { AuthSignInView } from './components/AuthSignInView';
 import { ClerkSessionSync, ClerkSsoCallbackPage } from './components/ClerkAuthWidgets';
@@ -103,50 +105,85 @@ function AppRoutes() {
           setRoute('workspace');
         }}
       />
-      {route === 'landing' && (
-        <LandingPage
-          leases={leases}
-          isSignedIn={Boolean(session)}
-          onOpenWaitlist={handleOpenWaitlist}
-          onOpenLeaseDetail={handleOpenLeaseDetail}
-          onOpenAuth={handleOpenAuth}
-          onOpenEligibility={handleOpenEligibility}
-        />
-      )}
 
-      {route === 'sample-detail' && (
-        <LeaseDetailView
-          leases={leases}
-          activeLease={activeLease}
-          onSelectLease={setActiveLeaseId}
-          onBackToLanding={handleBackToLanding}
-          onAddClaim={handleAddClaim}
-        />
-      )}
+      <AnimatePresence mode="wait">
+        {route === 'landing' && (
+          <motion.div
+            key="landing"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: SMOOTH_EASE }}
+          >
+            <LandingPage
+              leases={leases}
+              isSignedIn={Boolean(session)}
+              onOpenWaitlist={handleOpenWaitlist}
+              onOpenLeaseDetail={handleOpenLeaseDetail}
+              onOpenAuth={handleOpenAuth}
+              onOpenEligibility={handleOpenEligibility}
+            />
+          </motion.div>
+        )}
 
-      {route === 'signin' && (
-        <AuthSignInView
-          inviteBannerTitle={inviteTitle}
-          onSuccess={() => {
-            setInviteTitle(null);
-            setRoute('workspace');
-          }}
-          onBackToLanding={handleBackToLanding}
-        />
-      )}
+        {route === 'sample-detail' && (
+          <motion.div
+            key="sample-detail"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+          >
+            <LeaseDetailView
+              leases={leases}
+              activeLease={activeLease}
+              onSelectLease={setActiveLeaseId}
+              onBackToLanding={handleBackToLanding}
+              onAddClaim={handleAddClaim}
+            />
+          </motion.div>
+        )}
 
-      {route === 'workspace' && (
-        <AppShell
-          key={workspaceSection}
-          initialSection={workspaceSection}
-          onBackToLanding={handleBackToLanding}
-          onRequireSignInForInvite={(token, title) => {
-            setPendingInviteToken(token);
-            setInviteTitle(title);
-            setRoute('signin');
-          }}
-        />
-      )}
+        {route === 'signin' && (
+          <motion.div
+            key="signin"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+          >
+            <AuthSignInView
+              inviteBannerTitle={inviteTitle}
+              onSuccess={() => {
+                setInviteTitle(null);
+                setRoute('workspace');
+              }}
+              onBackToLanding={handleBackToLanding}
+            />
+          </motion.div>
+        )}
+
+        {route === 'workspace' && (
+          <motion.div
+            key="workspace"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+          >
+            <AppShell
+              key={workspaceSection}
+              initialSection={workspaceSection}
+              onBackToLanding={handleBackToLanding}
+              onRequireSignInForInvite={(token, title) => {
+                setPendingInviteToken(token);
+                setInviteTitle(title);
+                setRoute('signin');
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <WaitlistModal
         isOpen={waitlistOpen}
@@ -159,8 +196,10 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </MotionConfig>
   );
 }

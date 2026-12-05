@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,11 +10,17 @@ import {
   FileText,
   FolderCheck,
   Gavel,
+  HelpCircle,
+  Home,
   Images,
   IndianRupee,
   Landmark,
+  Layers,
   LayoutDashboard,
   Lock,
+  LogIn,
+  Menu,
+  MessageSquare,
   PenTool,
   Receipt,
   Scale,
@@ -26,6 +33,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { ASSETS, FAQ_ITEMS, LeaseRecord, PARTNER_SLOTS } from '../data/leases';
+import { AppDrawer, DrawerNavItem, SMOOTH_EASE } from './AppDrawer';
 import { BrandLogo } from './BrandLogo';
 import { ResilientImage } from './ResilientImage';
 import { WaitlistModalMode } from './WaitlistModal';
@@ -126,6 +134,7 @@ export function LandingPage({
   const [activeTab, setActiveTab] = useState<HeroTabKey>('eligibility');
   const [activeTestimonial, setActiveTestimonial] = useState<number>(0);
   const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const activeTabMeta = TAB_CONFIG.find((t) => t.key === activeTab) ?? TAB_CONFIG[0];
   const featuredLease = leases[0];
@@ -133,6 +142,85 @@ export function LandingPage({
   const handleCarousel = (dir: -1 | 1) => {
     setActiveTestimonial((prev) => (prev + dir + 2) % 2);
   };
+
+  const scrollToHash = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const drawerPrimaryItems: DrawerNavItem[] = [
+    {
+      id: 'drawer-top',
+      label: 'Overview',
+      description: 'Rent without locking cash',
+      icon: <Home className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => scrollToHash('top'),
+    },
+    {
+      id: 'drawer-platform',
+      label: 'Platform & Calculator',
+      description: '5-step interactive walkthrough',
+      icon: <LayoutDashboard className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => scrollToHash('platform'),
+    },
+    {
+      id: 'drawer-solutions',
+      label: 'For Tenants & Landlords',
+      description: 'e-Stamping, checklists & guarantees',
+      icon: <Layers className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => scrollToHash('solutions'),
+    },
+    {
+      id: 'drawer-integrations',
+      label: 'India Stack API Rails',
+      description: 'UPI AutoPay, DigiLocker & AA',
+      icon: <Landmark className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => scrollToHash('integrations'),
+    },
+    {
+      id: 'drawer-faq',
+      label: 'Pricing & FAQ',
+      description: 'Fees, DPDP privacy & claims',
+      icon: <HelpCircle className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => scrollToHash('faq'),
+    },
+  ];
+
+  const drawerQuickActions: DrawerNavItem[] = [
+    {
+      id: 'drawer-eligibility',
+      label: '90-sec Eligibility Check',
+      icon: <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />,
+      onClick: () => (onOpenEligibility ? onOpenEligibility() : onOpenWaitlist('waitlist')),
+    },
+    {
+      id: 'drawer-sample',
+      label: 'Inspect Sample Lease',
+      icon: <FileText className="w-4 h-4 text-primary" aria-hidden="true" />,
+      onClick: () => onOpenLeaseDetail(featuredLease.id),
+    },
+    {
+      id: 'drawer-auth',
+      label: isSignedIn ? 'Open Workspace' : 'Sign in (OTP / Google)',
+      icon: <LogIn className="w-4 h-4 text-primary" aria-hidden="true" />,
+      onClick: onOpenAuth,
+    },
+    {
+      id: 'drawer-talk',
+      label: 'Talk to us',
+      icon: <MessageSquare className="w-4 h-4 text-on-surface-muted" aria-hidden="true" />,
+      onClick: () => onOpenWaitlist('talk'),
+    },
+    {
+      id: 'drawer-waitlist',
+      label: 'Join waitlist',
+      active: true,
+      icon: <Zap className="w-4 h-4" aria-hidden="true" />,
+      onClick: () => onOpenWaitlist('waitlist'),
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-background text-on-background">
@@ -156,19 +244,29 @@ export function LandingPage({
         </div>
       </div>
 
-      {/* 2. Top Navigation Bar (3-zone contract) */}
-      <header className="sticky top-0 z-40 bg-surface border-b border-outline">
-        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
-          <a
-            href="#top"
-            className="flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm whitespace-nowrap shrink-0"
-            aria-label="zerodeposit home"
-          >
-            <BrandLogo variant="lockup" size="md" />
-          </a>
+      {/* 2. Top Navigation Bar (3-zone contract + App Drawer toggle) */}
+      <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-xs border-b border-outline">
+        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-4 md:gap-8">
+          {/* Zone 1: App Drawer Button + Single-line Brand Wordmark */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open navigation drawer"
+              className="w-9 h-9 rounded border border-outline bg-surface flex items-center justify-center text-on-surface hover:bg-surface-subtle transition-colors cursor-pointer shrink-0 interactive-press"
+            >
+              <Menu className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <a
+              href="#top"
+              className="flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm whitespace-nowrap shrink-0"
+              aria-label="zerodeposit home"
+            >
+              <BrandLogo variant="lockup" size="md" />
+            </a>
+          </div>
 
-          {/* Zone 2: 5 concise single-line text nav links */}
+          {/* Zone 2: Concise single-line text nav links */}
           <nav aria-label="Primary" className="hidden md:flex items-center gap-6">
             <a
               href="#platform"
@@ -211,18 +309,18 @@ export function LandingPage({
           </nav>
 
           {/* Zone 3: 1 primary action */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onOpenAuth}
-              className="md:hidden inline-flex items-center justify-center h-9 px-3 rounded border border-outline bg-surface text-on-surface font-label text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="md:hidden inline-flex items-center justify-center h-9 px-3 rounded border border-outline bg-surface text-on-surface font-label text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
             >
               {isSignedIn ? 'Workspace' : 'Sign in'}
             </button>
             <button
               type="button"
               onClick={() => onOpenWaitlist('waitlist')}
-              className="inline-flex items-center justify-center h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
             >
               Join waitlist
             </button>
@@ -236,7 +334,12 @@ export function LandingPage({
           <section className="relative overflow-hidden border-b border-outline px-4 md:px-10 pt-14 pb-12 text-center">
             <div className="hero-dots absolute inset-0 pointer-events-none" aria-hidden="true" />
 
-            <div className="relative z-10 max-w-3xl mx-auto flex flex-col items-center gap-6">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.34, ease: SMOOTH_EASE }}
+              className="relative z-10 max-w-3xl mx-auto flex flex-col items-center gap-6"
+            >
               <h1 className="font-display text-[32px] leading-[38px] md:text-[56px] md:leading-[62px] tracking-[-0.025em] font-semibold text-on-surface text-balance">
                 Rent homes without locking{' '}
                 <span className="inline-flex items-center justify-center w-10 h-10 md:w-12 md:h-12 rounded bg-surface border border-outline align-middle mx-1 shadow-xs">
@@ -253,7 +356,7 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => onOpenWaitlist('talk')}
-                  className="inline-flex items-center justify-center gap-2.5 h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-sm font-medium hover:bg-surface-subtle hover:border-outline-strong transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-2.5 h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-sm font-medium hover:bg-surface-subtle hover:border-outline-strong transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
                 >
                   <span className="flex -space-x-2" aria-hidden="true">
                     <ResilientImage
@@ -278,7 +381,7 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={() => onOpenWaitlist('waitlist')}
-                  className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
                 >
                   <span>Join waitlist</span>
                 </button>
@@ -296,7 +399,7 @@ export function LandingPage({
                   4.8/5 pilot feedback <span aria-hidden="true">·</span> Sample
                 </span>
               </div>
-            </div>
+            </motion.div>
           </section>
 
           {/* 4. Full-Width 5-Tab Strip + 5. Large Framed Dashboard Mockup */}
@@ -318,7 +421,7 @@ export function LandingPage({
                     aria-selected={isSelected}
                     aria-controls={`hero-panel-${tab.key}`}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`flex items-center justify-center gap-2 py-3.5 px-3 font-label text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`relative flex items-center justify-center gap-2 py-3.5 px-3 font-label text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       isLastOdd ? 'col-span-2 sm:col-span-1' : ''
                     } ${
                       isSelected
@@ -331,6 +434,14 @@ export function LandingPage({
                       aria-hidden="true"
                     />
                     <span>{tab.label}</span>
+                    {isSelected && (
+                      <motion.span
+                        layoutId="landing-hero-tab-indicator"
+                        transition={{ duration: 0.24, ease: SMOOTH_EASE }}
+                        className="absolute bottom-0 inset-x-0 h-0.5 bg-primary"
+                        aria-hidden="true"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -424,9 +535,19 @@ export function LandingPage({
                       </div>
                     </div>
 
-                    {/* Tab Panel 1: Eligibility */}
+                    {/* Animated Hero Tab Panels */}
+                    <AnimatePresence mode="wait">
                     {activeTab === 'eligibility' && (
-                      <div id="hero-panel-eligibility" role="tabpanel" aria-labelledby="hero-tab-eligibility">
+                      <motion.div
+                        key="eligibility"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                        id="hero-panel-eligibility"
+                        role="tabpanel"
+                        aria-labelledby="hero-tab-eligibility"
+                      >
                         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline border-b border-outline">
                           <div className="p-4 bg-surface">
                             <p className="font-label text-xs text-on-surface-muted mb-1">Guarantee limit</p>
@@ -485,11 +606,14 @@ export function LandingPage({
                               <line x1="0" y1="30" x2="560" y2="30" stroke="#E8E8EA" strokeDasharray="4 4" />
                               <line x1="0" y1="70" x2="560" y2="70" stroke="#E8E8EA" strokeDasharray="4 4" />
                               <line x1="0" y1="110" x2="560" y2="110" stroke="#E8E8EA" strokeDasharray="4 4" />
-                              <path
+                              <motion.path
                                 d="M 10 110 C 110 95, 220 75, 330 58 C 430 42, 500 28, 550 20"
                                 fill="none"
                                 stroke="#245ED9"
                                 strokeWidth="2.5"
+                                initial={{ pathLength: 0.15, opacity: 0.4 }}
+                                animate={{ pathLength: 1, opacity: 1 }}
+                                transition={{ duration: 0.7, ease: SMOOTH_EASE }}
                               />
                               <path
                                 d="M 10 118 L 550 114"
@@ -570,12 +694,22 @@ export function LandingPage({
                             </tbody>
                           </table>
                         </div>
-                      </div>
+                      </motion.div>
                     )}
 
                     {/* Tab Panel 2: Guarantee */}
                     {activeTab === 'guarantee' && (
-                      <div id="hero-panel-guarantee" role="tabpanel" aria-labelledby="hero-tab-guarantee" className="p-6">
+                      <motion.div
+                        key="guarantee"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                        id="hero-panel-guarantee"
+                        role="tabpanel"
+                        aria-labelledby="hero-tab-guarantee"
+                        className="p-6"
+                      >
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
                           <div className="p-4 border border-outline rounded bg-surface-subtle">
                             <p className="font-label text-xs text-on-surface-muted">Underwriting Partner</p>
@@ -612,17 +746,27 @@ export function LandingPage({
                           <button
                             type="button"
                             onClick={() => onOpenLeaseDetail(featuredLease.id)}
-                            className="px-3 py-1.5 rounded bg-success-container text-on-success-container font-label text-xs font-medium hover:opacity-90 cursor-pointer"
+                            className="px-3 py-1.5 rounded bg-success-container text-on-success-container font-label text-xs font-medium hover:opacity-90 cursor-pointer interactive-press"
                           >
                             Landlord Protected · Inspect Certificate →
                           </button>
                         </div>
-                      </div>
+                      </motion.div>
                     )}
 
                     {/* Tab Panel 3: Agreement */}
                     {activeTab === 'agreement' && (
-                      <div id="hero-panel-agreement" role="tabpanel" aria-labelledby="hero-tab-agreement" className="p-6">
+                      <motion.div
+                        key="agreement"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                        id="hero-panel-agreement"
+                        role="tabpanel"
+                        aria-labelledby="hero-tab-agreement"
+                        className="p-6"
+                      >
                         <div className="border border-outline rounded p-5 bg-surface-subtle flex flex-col gap-4">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <span className="font-title text-base font-semibold text-on-surface">
@@ -644,12 +788,22 @@ export function LandingPage({
                             </div>
                           </div>
                         </div>
-                      </div>
+                      </motion.div>
                     )}
 
                     {/* Tab Panel 4: Move-in/out */}
                     {activeTab === 'movein' && (
-                      <div id="hero-panel-movein" role="tabpanel" aria-labelledby="hero-tab-movein" className="p-6">
+                      <motion.div
+                        key="movein"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                        id="hero-panel-movein"
+                        role="tabpanel"
+                        aria-labelledby="hero-tab-movein"
+                        className="p-6"
+                      >
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div className="p-4 border border-outline rounded bg-surface">
                             <p className="font-title text-base font-semibold text-on-surface">Living Room &amp; Balcony</p>
@@ -666,12 +820,22 @@ export function LandingPage({
                             <p className="mt-3 font-label text-xs font-medium text-success">Condition: Verified</p>
                           </div>
                         </div>
-                      </div>
+                      </motion.div>
                     )}
 
                     {/* Tab Panel 5: Claims */}
                     {activeTab === 'claims' && (
-                      <div id="hero-panel-claims" role="tabpanel" aria-labelledby="hero-tab-claims" className="p-6">
+                      <motion.div
+                        key="claims"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.2, ease: SMOOTH_EASE }}
+                        id="hero-panel-claims"
+                        role="tabpanel"
+                        aria-labelledby="hero-tab-claims"
+                        className="p-6"
+                      >
                         <div className="border border-outline rounded p-5 bg-surface flex flex-col gap-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-title text-base font-semibold text-on-surface">
@@ -695,8 +859,9 @@ export function LandingPage({
                             </button>
                           </div>
                         </div>
-                      </div>
+                      </motion.div>
                     )}
+                    </AnimatePresence>
                   </div>
                 </div>
               </div>
@@ -1048,7 +1213,7 @@ export function LandingPage({
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Card 1 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between card-hover-lift">
                 <div>
                   <p className="font-title text-base font-semibold text-on-surface">Rent-Readiness Score</p>
                   <p className="font-body text-sm text-on-surface-muted">CIBIL + AA bank cashflow</p>
@@ -1064,7 +1229,7 @@ export function LandingPage({
               </div>
 
               {/* Card 2 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between card-hover-lift">
                 <div>
                   <p className="font-label text-xs font-semibold text-primary">For Tenants</p>
                   <h3 className="font-title text-base font-semibold text-on-surface mt-2">
@@ -1080,7 +1245,7 @@ export function LandingPage({
               </div>
 
               {/* Card 3 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between card-hover-lift">
                 <div>
                   <p className="font-label text-xs font-semibold text-primary">For Landlords</p>
                   <h3 className="font-title text-base font-semibold text-on-surface mt-2">
@@ -1096,7 +1261,7 @@ export function LandingPage({
               </div>
 
               {/* Card 4 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between card-hover-lift">
                 <div>
                   <p className="font-label text-xs font-semibold text-primary">For Brokers</p>
                   <h3 className="font-title text-base font-semibold text-on-surface mt-2">
@@ -1112,7 +1277,7 @@ export function LandingPage({
               </div>
 
               {/* Card 5 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between card-hover-lift">
                 <p className="font-title text-base font-semibold text-on-surface">Deposit vs Annual Fee</p>
                 <div className="flex items-end gap-4 h-24 pt-4">
                   <div className="flex-1 flex flex-col items-center gap-1">
@@ -1127,7 +1292,7 @@ export function LandingPage({
               </div>
 
               {/* Card 6 */}
-              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between gap-3">
+              <div className="border border-outline rounded-md p-6 bg-surface flex flex-col justify-between gap-3 card-hover-lift">
                 <p className="font-title text-base font-semibold text-on-surface">Transparent Dispute Chat</p>
                 <div className="bg-surface-subtle border border-outline rounded p-3 text-left">
                   <p className="font-label text-xs text-on-surface">Landlord uploaded 2 move-out photos</p>
@@ -1246,17 +1411,27 @@ export function LandingPage({
                     >
                       <span>{item.question}</span>
                       <ChevronDown
-                        className={`w-4 h-4 text-on-surface-muted shrink-0 transition-transform duration-150 ${
-                          isOpen ? 'rotate-180' : ''
+                        className={`w-4 h-4 text-on-surface-muted shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180 text-primary' : ''
                         }`}
                         aria-hidden="true"
                       />
                     </button>
-                    {isOpen && (
-                      <p className="pt-3 pr-6 font-body text-[15px] leading-[22px] text-on-surface-muted">
-                        {item.answer}
-                      </p>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+                          className="overflow-hidden"
+                        >
+                          <p className="pt-3 pr-6 font-body text-[15px] leading-[22px] text-on-surface-muted">
+                            {item.answer}
+                          </p>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
@@ -1387,6 +1562,20 @@ export function LandingPage({
           </footer>
         </div>
       </main>
+
+      <AppDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        title="Zero Deposit Menu"
+        subtitle="Bengaluru · Mumbai · Delhi NCR"
+        items={drawerPrimaryItems}
+        secondaryItems={drawerQuickActions}
+        footer={
+          <p className="font-body text-xs text-on-surface-muted">
+            Zero Deposit replaces 2–10 month cash deposits with regulated NBFC guarantees.
+          </p>
+        }
+      />
     </div>
   );
 }

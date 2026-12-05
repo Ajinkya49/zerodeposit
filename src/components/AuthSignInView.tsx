@@ -1,7 +1,9 @@
 import { FormEvent, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, CheckCircle2, Info, KeyRound, ShieldAlert, Smartphone } from 'lucide-react';
 import { apiRequest, AppRole, DltComplianceReport } from '../lib/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { SMOOTH_EASE } from './AppDrawer';
 import { BrandLogo } from './BrandLogo';
 import { ClerkGoogleSignInPanel, useIsClerkLive } from './ClerkAuthWidgets';
 
@@ -237,9 +239,18 @@ export function AuthSignInView({
               </div>
             )}
 
+            <AnimatePresence mode="wait">
             {authMethod === 'phone' ? (
               !challengeId ? (
-                <form onSubmit={handleSendOtp} className="flex flex-col gap-4">
+                <motion.form
+                  key="otp-send"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: SMOOTH_EASE }}
+                  onSubmit={handleSendOtp}
+                  className="flex flex-col gap-4"
+                >
                   <div>
                     <label htmlFor="auth-phone" className="block font-label text-xs font-medium text-on-surface mb-1.5">
                       Indian mobile number
@@ -289,13 +300,21 @@ export function AuthSignInView({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer"
+                    className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer interactive-press"
                   >
                     {loading ? 'Sending OTP...' : 'Send 6-digit OTP'}
                   </button>
-                </form>
+                </motion.form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
+                <motion.form
+                  key="otp-verify"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: SMOOTH_EASE }}
+                  onSubmit={handleVerifyOtp}
+                  className="flex flex-col gap-4"
+                >
                   <div className="p-3 rounded border border-outline bg-surface-subtle text-xs space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-on-surface">OTP sent to {phone}</span>
@@ -350,20 +369,35 @@ export function AuthSignInView({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer"
+                    className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer interactive-press"
                   >
                     {loading ? 'Verifying...' : 'Verify & bridge session'}
                   </button>
-                </form>
+                </motion.form>
               )
             ) : clerkLive ? (
-              <ClerkGoogleSignInPanel
-                selectedRole={selectedRole}
-                onChangeRole={setSelectedRole}
-                onError={(msg) => setError(msg)}
-              />
+              <motion.div
+                key="clerk-google"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: SMOOTH_EASE }}
+              >
+                <ClerkGoogleSignInPanel
+                  selectedRole={selectedRole}
+                  onChangeRole={setSelectedRole}
+                  onError={(msg) => setError(msg)}
+                />
+              </motion.div>
             ) : (
-              <div className="space-y-4">
+              <motion.div
+                key="google-preview"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: SMOOTH_EASE }}
+                className="space-y-4"
+              >
                 <div className="p-3 rounded border border-outline bg-surface-subtle text-xs text-on-surface-muted">
                   <p className="font-medium text-on-surface">Clerk Google OAuth (Preview Bridge Mode)</p>
                   <p className="mt-0.5">
@@ -424,8 +458,9 @@ export function AuthSignInView({
                     {loading ? 'Signing in...' : 'Continue with Google'}
                   </button>
                 </form>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
 
           {/* Right 5 Cols: Role Persona Quick Sign-In */}

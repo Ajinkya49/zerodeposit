@@ -69,7 +69,36 @@
   text-decoration-thickness: 2px;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.interactive-press {
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease, box-shadow 180ms ease;
+}
+
+.interactive-press:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.card-hover-lift {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, box-shadow 200ms ease;
+}
+
+.card-hover-lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-outline-strong);
+  box-shadow: 0 8px 24px -12px rgba(10, 10, 10, 0.08);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

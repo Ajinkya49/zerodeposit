@@ -85,19 +85,77 @@ export function createApiRouter(db: DatabaseSync) {
     return next();
   };
 
-  router.get('/health', (_req, res) => {
+  const buildHealthPayload = () => {
     const rawPubKey =
       process.env.VITE_CLERK_PUBLISHABLE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim() ||
       process.env.CLERK_PUBLISHABLE_KEY?.trim() ||
       '';
     const clerkPublishableKey = rawPubKey.startsWith('pk_') ? rawPubKey : '';
-    res.json({
+    return {
       ok: true,
       service: 'zerodeposit-api',
+      databaseDriver: 'sqlite',
       otpProvider: otpProvider.providerName,
       clerkExchangeReady: Boolean(process.env.CLERK_SECRET_KEY),
       clerkPublishableKey: clerkPublishableKey || null,
-    });
+      supabaseConfigured: {
+        databaseUrl: Boolean(process.env.DATABASE_URL),
+        supabaseUrl: Boolean(process.env.VITE_SUPABASE_URL),
+        supabaseAnonKey: Boolean(process.env.VITE_SUPABASE_ANON_KEY),
+        supabaseJwtSecret: Boolean(process.env.SUPABASE_JWT_SECRET),
+      },
+    };
+  };
+
+  router.get('/', (_req, res) => {
+    res.json(buildHealthPayload());
+  });
+
+  router.get('/health', (_req, res) => {
+    res.json(buildHealthPayload());
+  });
+
+  router.post('/waitlist', (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const city = String(req.body?.city || 'Bengaluru').trim().slice(0, 80);
+      const role = String(req.body?.role || 'Tenant').trim().slice(0, 60);
+      const rawMode = String(req.body?.mode || 'waitlist').trim();
+      const mode = rawMode === 'talk' || rawMode === 'partner' ? rawMode : 'waitlist';
+
+      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      if (!city) {
+        return res.status(400).json({ error: 'City is required.' });
+      }
+
+      const id = `wl-${crypto.randomUUID().slice(0, 10)}`;
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare(
+          `INSERT INTO waitlist_leads (id, email, city, role, mode) VALUES (?, ?, ?, ?, ?)`
+        ).run(id, email, city, role, mode);
+
+        db.prepare(
+          `INSERT INTO audit_log (actor_user_id, actor_role, table_name, record_id, action, after_state, request_id)
+           VALUES (NULL, 'public', 'waitlist_leads', ?, 'INSERT', ?, ?)`
+        ).run(id, JSON.stringify({ email, city, role, mode }), crypto.randomUUID());
+
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+
+      return res.status(201).json({
+        ok: true,
+        lead: { id, email, city, role, mode },
+      });
+    } catch (err) {
+      return handleRouteError(err, res);
+    }
   });
 
   router.post('/auth/otp/check-dlt', (req, res) => {
@@ -717,6 +775,18 @@ export function createApiRouter(db: DatabaseSync) {
     } catch (err) {
       return handleRouteError(err, res);
     }
+  });
+
+  router.use((_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.', code: 'NOT_FOUND' });
+  });
+
+  router.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      return res.status(400).json({ error: 'Invalid JSON request body.', code: 'BAD_JSON' });
+    }
+    console.error('Unhandled API error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
   });
 
   return router;

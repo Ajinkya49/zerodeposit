@@ -46,3 +46,22 @@ insert into public.parties_on_lease (lease_id, user_id, party_role, kyc_verified
   ('cccccccc-cccc-cccc-cccc-ccccccccccc2', '33333333-3333-3333-3333-333333333333', 'tenant', true, '2026-02-01T09:30:00Z'),
   ('cccccccc-cccc-cccc-cccc-ccccccccccc2', '22222222-2222-2222-2222-222222222222', 'landlord', true, '2026-02-01T09:45:00Z')
 on conflict (lease_id, user_id, party_role) do nothing;
+
+insert into public.documents (id, lease_id, owner_user_id, doc_type, title, storage_ref, checksum_sha256, status) values
+  ('dddddddd-dddd-dddd-dddd-ddddddddddd1', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', '22222222-2222-2222-2222-222222222222', 'e_stamp_agreement', 'Karnataka Leave & License Agreement (₹500 e-Stamp)', 'vault://leases/cccccccc-cccc-cccc-cccc-ccccccccccc1/agreement.pdf', 'a8f4c12e9d0b44e1938f12c90e842c11', 'executed'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddddd2', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', '11111111-1111-1111-1111-111111111111', 'nbfc_guarantee_bond', 'NBFC Guarantee Certificate #ZD-BLR-2026-0194', 'vault://leases/cccccccc-cccc-cccc-cccc-ccccccccccc1/certificate.pdf', 'b7d1e83a1f9c2208914a55e82d910f44', 'active'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddddd3', 'cccccccc-cccc-cccc-cccc-ccccccccccc2', '22222222-2222-2222-2222-222222222222', 'e_stamp_agreement', 'Maharashtra Leave & License Agreement (₹1,100 e-SBTR)', 'vault://leases/cccccccc-cccc-cccc-cccc-ccccccccccc2/agreement.pdf', 'c2f9a31b4e8d7710293c44d10a229b88', 'executed')
+on conflict (id) do nothing;
+
+insert into public.consents (id, user_id, lease_id, purpose, dpdp_version, granted) values
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee1', '11111111-1111-1111-1111-111111111111', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', 'DigiLocker eKYC, Account Aggregator & NBFC Guarantee Underwriting', 'DPDP-2023-v1', true),
+  ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeee2', '33333333-3333-3333-3333-333333333333', 'cccccccc-cccc-cccc-cccc-ccccccccccc2', 'DigiLocker eKYC, Account Aggregator & NBFC Guarantee Underwriting', 'DPDP-2023-v1', true)
+on conflict (id) do nothing;
+
+insert into public.claims (id, lease_id, filed_by_user_id, title, category, amount_inr, notes, status) values
+  ('ffffffff-ffff-ffff-ffff-fffffffffff1', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', '22222222-2222-2222-2222-222222222222', 'Repainting & Deep Clean', 'Physical damage beyond wear & tear', 8500, 'Side-by-side move-in vs move-out photo diff attached. Tenant has 5 business days to accept or submit counter-evidence.', 'Under 5-Day Tenant Review')
+on conflict (id) do nothing;
+
+insert into public.outbox_events (id, aggregate_type, aggregate_id, event_type, payload, status) values
+  ('99999999-9999-9999-9999-999999999991', 'lease', 'cccccccc-cccc-cccc-cccc-ccccccccccc1', 'GuaranteeActivated', '{"certificateNo":"ZD-BLR-2026-0194","guaranteeLimitInr":180000}'::jsonb, 'published')
+on conflict (id) do nothing;

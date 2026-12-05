@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import express from 'express';
-import { verifySupabaseJwt } from '../server/auth/jwtBridge.ts';
+import { mintSupabaseJwt, verifySupabaseJwt } from '../server/auth/jwtBridge.ts';
 import { createApiRouter } from '../server/app.ts';
-import { createDatabase } from '../server/db/database.ts';
+import { createDatabase, resolveDefaultDbPath } from '../server/db/database.ts';
 
 async function startTestServer() {
   const db = createDatabase(':memory:');
@@ -403,5 +403,105 @@ test('Phase 2: Live Clerk exchange endpoint enforces Clerk session token verific
       process.env.CLERK_SECRET_KEY = prevClerkSecret;
     }
     await ctx.close();
+  }
+});
+
+test('Vercel & Waitlist: POST /api/waitlist persists leads + /tmp SQLite resolution + JSON 404 + deterministic JWT fallback', async () => {
+  const ctx = await startTestServer();
+  const prevVercel = process.env.VERCEL;
+  const prevJwtSecret = process.env.SUPABASE_JWT_SECRET;
+  const prevClerkSecret = process.env.CLERK_SECRET_KEY;
+
+  try {
+    // 1. Waitlist validation & persistence
+    const badLead = await jsonFetch(ctx.baseUrl, '/api/waitlist', {
+      method: 'POST',
+      body: { email: 'not-an-email', city: 'Bengaluru', role: 'Tenant', mode: 'waitlist' },
+    });
+    assert.equal(badLead.status, 400);
+
+    const goodLead = await jsonFetch(ctx.baseUrl, '/api/waitlist', {
+      method: 'POST',
+      body: { email: 'newuser@example.in', city: 'Mumbai', role: 'Landlord', mode: 'partner' },
+    });
+    assert.equal(goodLead.status, 201);
+    assert.equal(goodLead.data.ok, true);
+    assert.equal(goodLead.data.lead.email, 'newuser@example.in');
+    assert.equal(goodLead.data.lead.mode, 'partner');
+
+    const stored = ctx.db
+      .prepare(`SELECT email, city, role, mode FROM waitlist_leads WHERE id = ?`)
+      .get(goodLead.data.lead.id) as { email: string; city: string; role: string; mode: string } | undefined;
+    assert.ok(stored);
+    assert.equal(stored.email, 'newuser@example.in');
+
+    // 2. Unknown /api route returns JSON 404
+    const notFound = await jsonFetch(ctx.baseUrl, '/api/does-not-exist');
+    assert.equal(notFound.status, 404);
+    assert.equal(notFound.data.code, 'NOT_FOUND');
+
+    // 3. Vercel /tmp SQLite path resolution
+    process.env.VERCEL = '1';
+    assert.equal(resolveDefaultDbPath(), '/tmp/zerodeposit.sqlite');
+
+    // 4. Deterministic JWT secret derivation from CLERK_SECRET_KEY across cold starts
+    delete process.env.SUPABASE_JWT_SECRET;
+    process.env.CLERK_SECRET_KEY = 'sk_test_consistent_vercel_lambda_signing_key';
+    const token = mintSupabaseJwt({
+      clerkUserId: 'user_clerk_rohan',
+      appUserId: 'usr-tenant-rohan',
+      appRole: 'tenant',
+      appRoles: ['tenant'],
+      authProvider: 'phone_otp',
+    });
+    const verified = verifySupabaseJwt(token);
+    assert.ok(verified);
+    assert.equal(verified.app_user_id, 'usr-tenant-rohan');
+  } finally {
+    if (prevVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = prevVercel;
+
+    if (prevJwtSecret === undefined) delete process.env.SUPABASE_JWT_SECRET;
+    else process.env.SUPABASE_JWT_SECRET = prevJwtSecret;
+
+    if (prevClerkSecret === undefined) delete process.env.CLERK_SECRET_KEY;
+    else process.env.CLERK_SECRET_KEY = prevClerkSecret;
+
+    await ctx.close();
+  }
+});
+
+test('Vercel API handler: /api/index?__vercel_path rewrite resolves /api/health and /api/auth/* routes', async () => {
+  const { default: vercelHandler } = await import('../api/index.ts');
+  const server = http.createServer(vercelHandler as http.RequestListener);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const addr = server.address();
+  if (!addr || typeof addr === 'string') throw new Error('Invalid server address');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const health = await jsonFetch(baseUrl, '/api/index?__vercel_path=health');
+    assert.equal(health.status, 200);
+    assert.equal(health.data.ok, true);
+
+    const bridge = await jsonFetch(baseUrl, '/api/index?__vercel_path=auth/clerk-bridge', {
+      method: 'POST',
+      body: { clerkUserId: 'user_clerk_rohan' },
+    });
+    assert.equal(bridge.status, 200);
+    assert.ok(bridge.data.token);
+
+    const otpSend = await jsonFetch(baseUrl, '/api/index?__vercel_path=auth/otp/send', {
+      method: 'POST',
+      body: { phone: '+919845011111' },
+    });
+    assert.equal(otpSend.status, 200);
+    assert.ok(otpSend.data.challengeId);
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
   }
 });

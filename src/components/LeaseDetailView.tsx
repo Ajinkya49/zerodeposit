@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { LeaseClaim, LeaseRecord } from '../data/leases';
+import { SMOOTH_EASE } from './AppDrawer';
 import {
   DetailArtifactModal,
   DetailArtifactType,
@@ -523,16 +525,22 @@ export function LeaseDetailView({
         onClose={() => setArtifactModal(null)}
       />
 
-      {toastMsg && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-dark-card text-on-dark-card px-4 py-3 rounded-md shadow-lg border border-outline-strong font-label text-sm flex items-center gap-2"
-        >
-          <Info className="w-4 h-4 text-primary-mid shrink-0" aria-hidden="true" />
-          <span>{toastMsg}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.96 }}
+            transition={{ duration: 0.22, ease: SMOOTH_EASE }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 right-5 z-50 bg-dark-card text-on-dark-card px-4 py-3 rounded-md shadow-lg border border-outline-strong font-label text-sm flex items-center gap-2"
+          >
+            <Info className="w-4 h-4 text-primary-mid shrink-0" aria-hidden="true" />
+            <span>{toastMsg}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
