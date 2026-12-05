@@ -1,0 +1,488 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lease &amp; Guarantee Detail — Zero Deposit</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="f94e2533631d944b===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#245ED9',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EEF0FF',
+        'primary-mid': '#8BA8FF',
+        'primary-deep': '#003FA5',
+        'background': '#FBFBFB',
+        'on-background': '#0A0A0A',
+        'surface': '#FFFFFF',
+        'on-surface': '#0A0A0A',
+        'surface-subtle': '#F7F7F7',
+        'on-surface-muted': '#6B7280',
+        'outline': '#E8E8EA',
+        'outline-strong': '#D1D5DB',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'success-heat-low': '#F0FDF4',
+        'success-heat-mid': '#DCFCE7',
+        'success-heat-high': '#BBF7D0',
+        'error': '#B91C1C',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#7F1D1D',
+        'dark-card': '#11131A',
+        'on-dark-card': '#FFFFFF',
+        'dark-card-muted': '#9CA3AF',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['56px', { lineHeight: '62px', letterSpacing: '-1.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.8px', fontWeight: '600' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.9px', fontWeight: '600' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.6px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '28px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'body-lg': ['17px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.5px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '450ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .grid-shell {
+      max-width: 1200px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .dashed-keyword {
+      color: #245ED9;
+      text-decoration: underline;
+      text-decoration-style: dashed;
+      text-decoration-color: #245ED9;
+      text-underline-offset: 5px;
+      text-decoration-thickness: 2px;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased min-h-screen flex flex-col">
+
+  <!-- Contextual Detail Header -->
+  <header class="sticky top-0 z-40 bg-surface border-b border-outline">
+    <div class="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4 min-w-0">
+        <a href="../zero-deposit-landing/ZeroDepositLanding.html" class="inline-flex items-center gap-1.5 px-2.5 h-9 rounded border border-outline bg-surface text-on-surface font-label text-label-lg hover:bg-surface-subtle transition-colors duration-state-change shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          <span class="hidden sm:inline">Guarantees</span>
+        </a>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-7 h-7 rounded bg-primary text-on-primary flex items-center justify-center font-display text-label-sm shrink-0">Z</span>
+          <div class="min-w-0">
+            <p class="font-label text-label-sm text-on-surface-muted truncate">Certificate #ZD-BLR-2026-0194</p>
+            <h1 data-design-text-token="title-md" class="font-headline text-title-md text-on-surface truncate">Indiranagar 2BHK · 100 Feet Road</h1>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-sm">
+          <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+          Active Guarantee
+        </span>
+        <!-- COMPONENT: button-primary -->
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="openClaimModal()" class="inline-flex items-center justify-center gap-2 h-10 px-4 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-deep transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">gavel</span>
+          <span data-design-text-token="label-lg">File claim</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1">
+    <div class="grid-shell border-x border-outline bg-surface">
+
+      <!-- Top Summary Band: 4 Key Attributes -->
+      <section class="border-b border-outline">
+        <div class="px-6 py-5 border-b border-outline flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="font-label text-label-sm text-primary uppercase tracking-wider mb-1">Lease &amp; Guarantee Detail</p>
+            <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface">
+              Protected against <span class="dashed-keyword">unpaid rent &amp; damage</span>
+            </h2>
+          </div>
+          <span class="px-2.5 py-1 rounded bg-surface-subtle border border-outline font-mono text-mono-md text-on-surface-muted">
+            Sample Record · Bengaluru
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline">
+          <div class="p-5">
+            <p class="font-label text-label-sm text-on-surface-muted mb-1">Guarantee limit</p>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-mono-lg text-on-surface tabular-nums">₹1,80,000</span>
+              <span class="px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-mono text-label-sm">6 mo</span>
+            </div>
+          </div>
+          <div class="p-5">
+            <p class="font-label text-label-sm text-on-surface-muted mb-1">Monthly fee</p>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-mono-lg text-on-surface tabular-nums">₹1,250</span>
+              <span class="px-1.5 py-0.5 rounded bg-primary-soft text-primary font-label text-label-sm">Tenant paid</span>
+            </div>
+          </div>
+          <div class="p-5">
+            <p class="font-label text-label-sm text-on-surface-muted mb-1">Monthly rent</p>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-mono-lg text-on-surface tabular-nums">₹30,000</span>
+              <span class="px-1.5 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">UPI AutoPay</span>
+            </div>
+          </div>
+          <div class="p-5">
+            <p class="font-label text-label-sm text-on-surface-muted mb-1">Lease term</p>
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-mono-lg text-on-surface tabular-nums">11 mo</span>
+              <span class="font-label text-label-sm text-on-surface-muted">Ends Nov 2026</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main 2-Column Detail & Actions Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-outline">
+
+        <!-- Left 8 Columns: Compliance, Move-In Checklist, Payment Ledger -->
+        <div class="lg:col-span-8 divide-y divide-outline">
+
+          <!-- Verification & Legal Artifacts -->
+          <section class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Verification &amp; agreement status</h3>
+              <span class="font-label text-label-sm text-success">4 of 4 complete</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-4 border border-outline rounded bg-surface-subtle flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-title text-title-md text-on-surface">Aadhaar eKYC &amp; PAN</p>
+                  <p class="font-body text-body-md text-on-surface-muted mt-0.5">Verified via DigiLocker</p>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm shrink-0">Verified</span>
+              </div>
+              <div class="p-4 border border-outline rounded bg-surface-subtle flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-title text-title-md text-on-surface">Account Aggregator</p>
+                  <p class="font-body text-body-md text-on-surface-muted mt-0.5">3.4x rent-to-income ratio</p>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm shrink-0">Passed</span>
+              </div>
+              <div class="p-4 border border-outline rounded bg-surface-subtle flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-title text-title-md text-on-surface">Karnataka e-Stamp</p>
+                  <p class="font-body text-body-md text-on-surface-muted mt-0.5">₹500 stamp + dual e-Sign</p>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-primary-soft text-primary font-label text-label-sm shrink-0">Executed</span>
+              </div>
+              <div class="p-4 border border-outline rounded bg-surface-subtle flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-title text-title-md text-on-surface">NBFC Guarantee Bond</p>
+                  <p class="font-body text-body-md text-on-surface-muted mt-0.5">Underwritten by Partner NBFC</p>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm shrink-0">Active</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Move-In Photo Checklist -->
+          <section class="p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Move-in photo checklist</h3>
+                <p class="font-body text-body-md text-on-surface-muted">24 timestamped baseline photos signed off on 15 Dec 2025</p>
+              </div>
+              <button type="button" onclick="openToast(&#39;Viewing 24 timestamped move-in photos (sample preview)&#39;)" class="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-outline bg-surface font-label text-label-lg text-on-surface hover:bg-surface-subtle">
+                <span class="material-symbols-outlined text-title-md text-primary" aria-hidden="true">photo_library</span>
+                <span>Inspect photos</span>
+              </button>
+            </div>
+
+            <div class="border border-outline rounded divide-y divide-outline">
+              <div class="px-4 py-3 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">weekend</span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">Living Room &amp; Balcony</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">8 photos · Freshly painted walls, sliding door intact</p>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Clean</span>
+              </div>
+              <div class="px-4 py-3 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">kitchen</span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">Modular Kitchen &amp; Chimney</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">6 photos · Hob &amp; chimney tested working</p>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Verified</span>
+              </div>
+              <div class="px-4 py-3 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">bed</span>
+                  <div>
+                    <p class="font-title text-title-md text-on-surface">Master &amp; Guest Bedrooms</p>
+                    <p class="font-label text-label-sm text-on-surface-muted">10 photos · Wardrobes &amp; AC remotes logged</p>
+                  </div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Clean</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Rent & Guarantee Fee Ledger -->
+          <section class="p-6">
+            <div class="flex items-center justify-between mb-4">
+              <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Rent &amp; fee ledger</h3>
+              <span class="font-label text-label-sm text-on-surface-muted">UPI AutoPay · Illustrative</span>
+            </div>
+            <div class="border border-outline rounded overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-outline bg-surface-subtle font-label text-label-sm text-on-surface-muted">
+                    <th class="py-2.5 px-4">Date</th>
+                    <th class="py-2.5 px-4">Item</th>
+                    <th class="py-2.5 px-4">Amount</th>
+                    <th class="py-2.5 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline font-mono text-mono-md tabular-nums">
+                  <tr>
+                    <td class="py-2.5 px-4 text-on-surface-muted">05 Dec 2026</td>
+                    <td class="py-2.5 px-4 font-body text-on-surface">Monthly Rent (UPI)</td>
+                    <td class="py-2.5 px-4 text-on-surface">₹30,000</td>
+                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Settled</span></td>
+                  </tr>
+                  <tr>
+                    <td class="py-2.5 px-4 text-on-surface-muted">05 Dec 2026</td>
+                    <td class="py-2.5 px-4 font-body text-on-surface">Zero Deposit Guarantee Fee</td>
+                    <td class="py-2.5 px-4 text-on-surface">₹1,250</td>
+                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Paid</span></td>
+                  </tr>
+                  <tr>
+                    <td class="py-2.5 px-4 text-on-surface-muted">05 Nov 2026</td>
+                    <td class="py-2.5 px-4 font-body text-on-surface">Monthly Rent (UPI)</td>
+                    <td class="py-2.5 px-4 text-on-surface">₹30,000</td>
+                    <td class="py-2.5 px-4"><span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Settled</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right 4 Columns: Key Actions & Parties -->
+        <aside class="lg:col-span-4 divide-y divide-outline bg-background">
+
+          <!-- Key Actions Card -->
+          <section class="p-6 flex flex-col gap-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface mb-1">Key actions</h3>
+
+            <button type="button" onclick="openClaimModal()" class="w-full h-10 px-4 rounded bg-primary text-on-primary font-label text-label-lg flex items-center justify-between hover:bg-primary-deep transition-colors duration-state-change">
+              <span>File move-out claim</span>
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <button type="button" onclick="openToast(&#39;Opened e-signed Leave &amp; License PDF preview&#39;)" class="w-full h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-label-lg flex items-center justify-between hover:bg-surface-subtle transition-colors duration-state-change">
+              <span>View e-signed agreement</span>
+              <span class="material-symbols-outlined text-title-md text-on-surface-muted" aria-hidden="true">description</span>
+            </button>
+
+            <button type="button" onclick="openToast(&#39;Guarantee certificate #ZD-BLR-2026-0194 verified&#39;)" class="w-full h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-label-lg flex items-center justify-between hover:bg-surface-subtle transition-colors duration-state-change">
+              <span>Download guarantee certificate</span>
+              <span class="material-symbols-outlined text-title-md text-on-surface-muted" aria-hidden="true">verified_user</span>
+            </button>
+
+            <button type="button" onclick="openToast(&#39;UPI AutoPay mandate is active for the 5th of every month&#39;)" class="w-full h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-label-lg flex items-center justify-between hover:bg-surface-subtle transition-colors duration-state-change">
+              <span>Manage UPI AutoPay</span>
+              <span class="material-symbols-outlined text-title-md text-on-surface-muted" aria-hidden="true">account_balance_wallet</span>
+            </button>
+          </section>
+
+          <!-- Parties on Lease -->
+          <section class="p-6 flex flex-col gap-4">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Parties on lease</h3>
+
+            <div class="p-4 rounded border border-outline bg-surface flex items-center gap-3">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDQ9BZT1UNUs2GMJXZ2WE5IAIzhTt4HEt3K8OLhi0BhVr-vaSIvQE_8W-TmDBLmv6ySKNWRmo-gHLhR8jsvLa0lteyPhLoAa-ckvi6i0YgkCyJz_JjtdZOxTLQZdT2JLkqCAahbPJBjZyG8nCS2iPf2xZilGgCHNiooQwCl5SJGiq7P8Q2KjJ7Hd0_riPOQzIHfg5xHg2BA3ttLVfwEG0nsGRBGX1AO4JfjqkVsrgWj43hNKo0atw" alt="Rohan Kulkarni" class="w-10 h-10 rounded-full object-cover border border-outline" data-stitch-original-src="3bab4a5f5008238f===../../images/avatar_rohan.jpg">
+              <div class="min-w-0 flex-1">
+                <p class="font-title text-title-md text-on-surface truncate">Rohan Kulkarni</p>
+                <p class="font-label text-label-sm text-on-surface-muted">Tenant · CIBIL 782 (Sample)</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">KYC</span>
+            </div>
+
+            <div class="p-4 rounded border border-outline bg-surface flex items-center gap-3">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrByEQUsAIAFOFjh_M30utejzgvbqKUW6ZtvFApHjH3mnBZSscc55tXRqVBI4LCH301plncJWyEC-0fuXb3LvrgFIBwpCSco0etV55lRKkKC2YLRTh5O_efUgmq0akQfJgES3stWR-bMPBxy7vYoWSLZXQ4Fv_DwiR8lVC-ABcMGpGdlb9ohqI-eiu6GRLRNcib1ocq7cQhHrKO8mGDzVHkTNwMW__TOwQ4TygQl-a8MYBbN0-TzIWtM" alt="Vikram Mehta" class="w-10 h-10 rounded-full object-cover border border-outline" data-stitch-original-src="cd6cb902d24022c2===../../images/avatar_vikram.jpg">
+              <div class="min-w-0 flex-1">
+                <p class="font-title text-title-md text-on-surface truncate">Vikram Mehta</p>
+                <p class="font-label text-label-sm text-on-surface-muted">Landlord · Verified Owner</p>
+              </div>
+              <span class="px-2 py-0.5 rounded bg-primary-soft text-primary font-label text-label-sm">Owner</span>
+            </div>
+          </section>
+
+          <!-- Escalation & Support -->
+          <section class="p-6">
+            <div class="p-4 rounded border border-outline bg-surface">
+              <p class="font-title text-title-md text-on-surface">Dispute escalation path</p>
+              <p class="font-body text-body-md text-on-surface-muted mt-1">
+                If a move-out claim is disputed, Zero Deposit mediates using the signed move-in checklist before any NBFC payout or tenant recovery.
+              </p>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <!-- Interactive File Claim Modal -->
+  <div id="claim-modal" class="hidden fixed inset-0 z-50 bg-dark-card/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="claim-modal-title">
+    <div class="bg-surface border border-outline rounded-lg max-w-md w-full p-6 shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="claim-modal-title" class="font-headline text-headline-sm text-on-surface">File move-out claim</h3>
+        <button type="button" onclick="closeClaimModal()" aria-label="Close modal" class="w-8 h-8 rounded border border-outline flex items-center justify-center hover:bg-surface-subtle">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form id="claim-form" onsubmit="submitClaim(event)" class="flex flex-col gap-4">
+        <div>
+          <label for="claim-category" class="block font-label text-label-sm text-on-surface mb-1">Claim category</label>
+          <select id="claim-category" class="w-full h-10 px-3 rounded border border-outline bg-surface text-body-md text-on-surface">
+            <option>Physical damage beyond wear &amp; tear</option>
+            <option>Unpaid rent arrears</option>
+            <option>Pending utility / maintenance dues</option>
+          </select>
+        </div>
+        <div>
+          <label for="claim-amount" class="block font-label text-label-sm text-on-surface mb-1">Claim amount (₹)</label>
+          <input id="claim-amount" type="number" required min="500" max="180000" value="8500" class="w-full h-10 px-3 rounded border border-outline bg-surface font-mono text-mono-md text-on-surface">
+        </div>
+        <div>
+          <label for="claim-notes" class="block font-label text-label-sm text-on-surface mb-1">Evidence notes</label>
+          <textarea id="claim-notes" rows="3" required placeholder="Describe room, damage, or invoice details..." class="w-full p-3 rounded border border-outline bg-surface text-body-md text-on-surface"></textarea>
+        </div>
+        <button type="submit" class="h-10 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-deep transition-colors duration-state-change">
+          Submit claim for review
+        </button>
+      </form>
+      <div id="claim-success" class="hidden py-4 text-center">
+        <span class="material-symbols-outlined text-success text-headline-lg mb-2" aria-hidden="true">check_circle</span>
+        <p class="font-title text-title-md text-on-surface">Claim #CLM-409 submitted (Sample)</p>
+        <p class="font-body text-body-md text-on-surface-muted mt-1">Tenant has 5 business days to review the evidence.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Feedback Toast -->
+  <div id="action-toast" class="hidden fixed bottom-5 right-5 z-50 bg-dark-card text-on-dark-card px-4 py-3 rounded-md shadow-lg border border-outline-strong font-label text-label-lg flex items-center gap-2">
+    <span class="material-symbols-outlined text-primary-mid text-title-md" aria-hidden="true">info</span>
+    <span id="action-toast-text">Action completed</span>
+  </div>
+
+  <script>
+    function openClaimModal() {
+      const modal = document.getElementById('claim-modal');
+      const form = document.getElementById('claim-form');
+      const success = document.getElementById('claim-success');
+      if (form) form.classList.remove('hidden');
+      if (success) success.classList.add('hidden');
+      if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeClaimModal() {
+      const modal = document.getElementById('claim-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function submitClaim(e) {
+      e.preventDefault();
+      const form = document.getElementById('claim-form');
+      const success = document.getElementById('claim-success');
+      if (form) form.classList.add('hidden');
+      if (success) success.classList.remove('hidden');
+    }
+
+    let toastTimer;
+    function openToast(msg) {
+      const toast = document.getElementById('action-toast');
+      const text = document.getElementById('action-toast-text');
+      if (text) text.textContent = msg;
+      if (toast) toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        if (toast) toast.classList.add('hidden');
+      }, 3000);
+    }
+  </script>
+
+
+</body></html>

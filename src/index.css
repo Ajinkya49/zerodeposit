@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #245ED9;
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: #EEF0FF;
+  --color-primary-mid: #8BA8FF;
+  --color-primary-deep: #003FA5;
+
+  --color-background: #FBFBFB;
+  --color-on-background: #0A0A0A;
+  --color-surface: #FFFFFF;
+  --color-on-surface: #0A0A0A;
+  --color-surface-subtle: #F7F7F7;
+  --color-on-surface-muted: #6B7280;
+
+  --color-outline: #E8E8EA;
+  --color-outline-strong: #D1D5DB;
+
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+  --color-success-heat-low: #F0FDF4;
+  --color-success-heat-mid: #DCFCE7;
+  --color-success-heat-high: #BBF7D0;
+
+  --color-error: #B91C1C;
+  --color-on-error: #FFFFFF;
+  --color-error-container: #FEE2E2;
+  --color-on-error-container: #7F1D1D;
+
+  --color-dark-card: #11131A;
+  --color-on-dark-card: #FFFFFF;
+  --color-dark-card-muted: #9CA3AF;
+
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-headline: "Plus Jakarta Sans", sans-serif;
+  --font-title: "Plus Jakarta Sans", sans-serif;
+  --font-body: "DM Sans", sans-serif;
+  --font-label: "DM Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+.grid-shell {
+  max-width: 1200px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.hero-dots {
+  background-image: radial-gradient(#D1D5DB 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 65% at 50% 35%, #000 30%, transparent 100%);
+}
+
+.dotted-surface {
+  background-image: radial-gradient(#D1D5DB 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.dashed-keyword {
+  color: #245ED9;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: #245ED9;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

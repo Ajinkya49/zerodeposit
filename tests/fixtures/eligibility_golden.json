@@ -1,0 +1,207 @@
+[
+  {
+    "name": "salaried_prime_approval",
+    "input": {
+      "monthly_rent_inr": 30000,
+      "requested_coverage_months": 6,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 95000,
+      "cashflow_stability_months": 12,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 782,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "approved",
+      "guarantee_limit_inr": 180000,
+      "monthly_fee_inr": 1170,
+      "bureau_band": "prime"
+    }
+  },
+  {
+    "name": "student_thin_file_needs_cosigner",
+    "input": {
+      "monthly_rent_inr": 22000,
+      "requested_coverage_months": 5,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 0,
+      "cashflow_stability_months": 0,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": null,
+      "is_student_or_new_migrant": true,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "cosigner_required",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "thin_file"
+    }
+  },
+  {
+    "name": "student_with_verified_cosigner_approved",
+    "input": {
+      "monthly_rent_inr": 22000,
+      "requested_coverage_months": 5,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 0,
+      "cashflow_stability_months": 0,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": null,
+      "is_student_or_new_migrant": true,
+      "cosigner": {
+        "kyc_verified": true,
+        "net_monthly_income_inr": 70000,
+        "bureau_score": 765,
+        "relation": "parent"
+      }
+    },
+    "expected": {
+      "decision": "approved",
+      "guarantee_limit_inr": 110000,
+      "monthly_fee_inr": 858,
+      "bureau_band": "cosigner_thin"
+    }
+  },
+  {
+    "name": "high_rent_to_income_declined",
+    "input": {
+      "monthly_rent_inr": 45000,
+      "requested_coverage_months": 6,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 65000,
+      "cashflow_stability_months": 6,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 730,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "declined",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "standard"
+    }
+  },
+  {
+    "name": "medium_rti_cosigner_required",
+    "input": {
+      "monthly_rent_inr": 35000,
+      "requested_coverage_months": 6,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 70000,
+      "cashflow_stability_months": 6,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 720,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "cosigner_required",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "standard"
+    }
+  },
+  {
+    "name": "bounced_nach_declined",
+    "input": {
+      "monthly_rent_inr": 25000,
+      "requested_coverage_months": 6,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 80000,
+      "cashflow_stability_months": 8,
+      "nach_or_cheque_bounces_6m": 3,
+      "bureau_score": 740,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "declined",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "standard"
+    }
+  },
+  {
+    "name": "low_bureau_declined",
+    "input": {
+      "monthly_rent_inr": 25000,
+      "requested_coverage_months": 6,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 80000,
+      "cashflow_stability_months": 8,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 610,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "declined",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "standard"
+    }
+  },
+  {
+    "name": "unverified_ekyc_declined",
+    "input": {
+      "monthly_rent_inr": 25000,
+      "requested_coverage_months": 6,
+      "kyc_verified": false,
+      "net_monthly_income_inr": 80000,
+      "cashflow_stability_months": 8,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 760,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "declined",
+      "guarantee_limit_inr": 0,
+      "monthly_fee_inr": 0,
+      "bureau_band": "unverified"
+    }
+  },
+  {
+    "name": "policy_cap_clamped_approved",
+    "input": {
+      "monthly_rent_inr": 85000,
+      "requested_coverage_months": 10,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 280000,
+      "cashflow_stability_months": 24,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 795,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "approved",
+      "guarantee_limit_inr": 600000,
+      "monthly_fee_inr": 3900,
+      "bureau_band": "prime"
+    }
+  },
+  {
+    "name": "min_monthly_fee_floor_approved",
+    "input": {
+      "monthly_rent_inr": 5000,
+      "requested_coverage_months": 2,
+      "kyc_verified": true,
+      "net_monthly_income_inr": 35000,
+      "cashflow_stability_months": 6,
+      "nach_or_cheque_bounces_6m": 0,
+      "bureau_score": 760,
+      "is_student_or_new_migrant": false,
+      "cosigner": null
+    },
+    "expected": {
+      "decision": "approved",
+      "guarantee_limit_inr": 10000,
+      "monthly_fee_inr": 350,
+      "bureau_band": "prime"
+    }
+  }
+]

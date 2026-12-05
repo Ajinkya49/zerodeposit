@@ -1,0 +1,6 @@
+{
+  "name": "Zero Deposit — Deposit-Free Renting for India",
+  "description": "Replace 2–10 month cash security deposits with an NBFC-backed rental guarantee, state-wise e-stamping, and timestamped move-in checklists.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
