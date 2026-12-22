@@ -3,27 +3,55 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { SMOOTH_EASE } from './components/AppDrawer';
 import { AppShell, type ShellSection } from './components/AppShell';
 import { AuthSignInView } from './components/AuthSignInView';
-import { ClerkSessionSync, ClerkSsoCallbackPage } from './components/ClerkAuthWidgets';
+import { ClerkSsoCallbackPage } from './components/ClerkGoogleAuth';
 import { LandingPage } from './components/LandingPage';
 import { LeaseDetailView } from './components/LeaseDetailView';
-import { WaitlistModal, WaitlistModalMode } from './components/WaitlistModal';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import { useAuth } from './context/AuthContext';
 import { LeaseClaim, LeaseRecord, SAMPLE_LEASES } from './data/leases';
 
 type ActiveRoute = 'landing' | 'sample-detail' | 'signin' | 'workspace';
 
 function AppRoutes() {
   const { session, pendingInviteToken, setPendingInviteToken } = useAuth();
-  const [route, setRoute] = useState<ActiveRoute>(() =>
-    pendingInviteToken ? 'workspace' : 'landing'
-  );
+  const [route, setRoute] = useState<ActiveRoute>(() => {
+    if (pendingInviteToken) return 'workspace';
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('auth') === 'signin'
+    ) {
+      return 'signin';
+    }
+    return 'landing';
+  });
   const [workspaceSection, setWorkspaceSection] = useState<ShellSection>('overview');
+  const [preselectedUnitId, setPreselectedUnitId] = useState<string | null>(null);
   const [leases, setLeases] = useState<LeaseRecord[]>(SAMPLE_LEASES);
   const [activeLeaseId, setActiveLeaseId] = useState<string>(SAMPLE_LEASES[0].id);
   const [inviteTitle, setInviteTitle] = useState<string | null>(null);
 
-  const [waitlistOpen, setWaitlistOpen] = useState(false);
-  const [waitlistMode, setWaitlistMode] = useState<WaitlistModalMode>('waitlist');
+  const [isSsoCallback, setIsSsoCallback] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.location.pathname === '/sso-callback'
+  );
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const hasSignin = window.location.search.includes('auth=signin');
+      const hasClerkCb = window.location.search.includes('auth=clerk-callback');
+      if (hasSignin || hasClerkCb) {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('auth');
+        window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}`);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session && (route === 'signin' || isSsoCallback)) {
+      setIsSsoCallback(false);
+      setInviteTitle(null);
+      setRoute('workspace');
+    }
+  }, [session, route, isSsoCallback]);
 
   useEffect(() => {
     if (pendingInviteToken && route === 'landing') {
@@ -32,16 +60,7 @@ function AppRoutes() {
     }
   }, [pendingInviteToken, route]);
 
-  if (typeof window !== 'undefined' && window.location.pathname === '/sso-callback') {
-    return <ClerkSsoCallbackPage />;
-  }
-
   const activeLease = leases.find((l) => l.id === activeLeaseId) ?? leases[0];
-
-  const handleOpenWaitlist = (mode: WaitlistModalMode) => {
-    setWaitlistMode(mode);
-    setWaitlistOpen(true);
-  };
 
   const handleOpenLeaseDetail = (leaseId: string) => {
     setActiveLeaseId(leaseId);
@@ -77,6 +96,7 @@ function AppRoutes() {
   };
 
   const handleOpenAuth = () => {
+    setPreselectedUnitId(null);
     setWorkspaceSection('overview');
     if (session) {
       setRoute('workspace');
@@ -87,25 +107,70 @@ function AppRoutes() {
   };
 
   const handleOpenEligibility = () => {
+    setPreselectedUnitId(null);
     setWorkspaceSection('eligibility');
     if (session) {
       setRoute('workspace');
     } else {
-      setInviteTitle('90-Second Rent Guarantee Eligibility Check');
+      setInviteTitle('90-Second Rent Guarantee & Deposit Finance Check');
       setRoute('signin');
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
-  return (
-    <>
-      <ClerkSessionSync
-        onBridged={() => {
-          setInviteTitle(null);
-          setRoute('workspace');
+  const handleQuickApplyUnit = (unitId: string) => {
+    setPreselectedUnitId(unitId);
+    setWorkspaceSection('search_apps');
+    if (session) {
+      setRoute('workspace');
+    } else {
+      setInviteTitle('Sign in with Email or Google to apply with your Rental Passport');
+      setRoute('signin');
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const [completingSsoExchange, setCompletingSsoExchange] = useState(false);
+
+  useEffect(() => {
+    if (!completingSsoExchange || session) return;
+    const timer = window.setTimeout(() => {
+      setCompletingSsoExchange(false);
+      setIsSsoCallback(false);
+      setRoute('signin');
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [completingSsoExchange, session]);
+
+  if (isSsoCallback) {
+    return (
+      <ClerkSsoCallbackPage
+        onCompleted={() => {
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', '/');
+          }
+          if (session) {
+            setCompletingSsoExchange(false);
+            setIsSsoCallback(false);
+            setRoute('workspace');
+          } else {
+            setCompletingSsoExchange(true);
+          }
+        }}
+        onBackToSignIn={() => {
+          setCompletingSsoExchange(false);
+          setIsSsoCallback(false);
+          if (typeof window !== 'undefined') {
+            window.history.replaceState({}, '', '/');
+          }
+          setRoute('signin');
         }}
       />
+    );
+  }
 
+  return (
+    <>
       <AnimatePresence mode="wait">
         {route === 'landing' && (
           <motion.div
@@ -118,10 +183,10 @@ function AppRoutes() {
             <LandingPage
               leases={leases}
               isSignedIn={Boolean(session)}
-              onOpenWaitlist={handleOpenWaitlist}
               onOpenLeaseDetail={handleOpenLeaseDetail}
               onOpenAuth={handleOpenAuth}
               onOpenEligibility={handleOpenEligibility}
+              onQuickApplyUnit={handleQuickApplyUnit}
             />
           </motion.div>
         )}
@@ -172,8 +237,9 @@ function AppRoutes() {
             transition={{ duration: 0.2, ease: SMOOTH_EASE }}
           >
             <AppShell
-              key={workspaceSection}
+              key={`${workspaceSection}-${preselectedUnitId || ''}`}
               initialSection={workspaceSection}
+              preselectedUnitId={preselectedUnitId}
               onBackToLanding={handleBackToLanding}
               onRequireSignInForInvite={(token, title) => {
                 setPendingInviteToken(token);
@@ -184,12 +250,6 @@ function AppRoutes() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <WaitlistModal
-        isOpen={waitlistOpen}
-        mode={waitlistMode}
-        onClose={() => setWaitlistOpen(false)}
-      />
     </>
   );
 }
@@ -197,9 +257,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <MotionConfig reducedMotion="user">
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <AppRoutes />
     </MotionConfig>
   );
 }

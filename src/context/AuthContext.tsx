@@ -5,17 +5,9 @@ interface AuthContextValue {
   session: AuthSession | null;
   pendingInviteToken: string | null;
   setPendingInviteToken: (token: string | null) => void;
-  signInAsPersona: (clerkUserId: string) => Promise<AuthSession>;
   signInWithGoogle: (params: { email: string; fullName?: string; role?: AppRole }) => Promise<AuthSession>;
-  exchangeClerkSession: (clerkToken: string, role?: AppRole) => Promise<AuthSession>;
+  exchangeClerkSession: (clerkToken: string) => Promise<AuthSession>;
   registerClerkSignOut: (fn: (() => Promise<void>) | null) => void;
-  verifyOtpAndSignIn: (params: {
-    challengeId: string;
-    phone: string;
-    code: string;
-    role?: AppRole;
-    fullName?: string;
-  }) => Promise<AuthSession>;
   switchRole: (role: AppRole) => Promise<void>;
   signOut: () => void;
 }
@@ -44,15 +36,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clerkSignOutRef.current = fn;
   }, []);
 
-  const signInAsPersona = useCallback(async (clerkUserId: string) => {
-    const res = await apiRequest<AuthSession>('/api/auth/clerk-bridge', {
-      method: 'POST',
-      body: { clerkUserId },
-    });
-    setSession(res);
-    return res;
-  }, []);
-
   const signInWithGoogle = useCallback(
     async (params: { email: string; fullName?: string; role?: AppRole }) => {
       const res = await apiRequest<AuthSession>('/api/auth/google', {
@@ -65,33 +48,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     []
   );
 
-  const exchangeClerkSession = useCallback(async (clerkToken: string, role?: AppRole) => {
+  const exchangeClerkSession = useCallback(async (clerkToken: string) => {
     const res = await apiRequest<AuthSession>('/api/auth/clerk-exchange', {
       method: 'POST',
       token: clerkToken,
-      body: role ? { role } : {},
+      body: { clerkToken },
     });
     setSession(res);
     return res;
   }, []);
-
-  const verifyOtpAndSignIn = useCallback(
-    async (params: {
-      challengeId: string;
-      phone: string;
-      code: string;
-      role?: AppRole;
-      fullName?: string;
-    }) => {
-      const res = await apiRequest<AuthSession>('/api/auth/otp/verify', {
-        method: 'POST',
-        body: params,
-      });
-      setSession(res);
-      return res;
-    },
-    []
-  );
 
   const switchRole = useCallback(
     async (role: AppRole) => {
@@ -109,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     setSession(null);
     if (clerkSignOutRef.current) {
-      void clerkSignOutRef.current().catch(() => {});
+      clerkSignOutRef.current().catch(() => {
+        // Ignore Clerk sign-out errors if session already expired
+      });
     }
   }, []);
 
@@ -119,11 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         pendingInviteToken,
         setPendingInviteToken,
-        signInAsPersona,
         signInWithGoogle,
         exchangeClerkSession,
         registerClerkSignOut,
-        verifyOtpAndSignIn,
         switchRole,
         signOut,
       }}

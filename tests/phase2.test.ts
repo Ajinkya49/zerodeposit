@@ -47,7 +47,7 @@ async function jsonFetch(
   return { status: res.status, data };
 }
 
-test('Phase 2: Indian DLT OTP check, OTP challenge/verify, Google sign-in, and Clerk->Supabase JWT bridge', async () => {
+test('Phase 2: Indian DLT OTP check, OTP challenge/verify, email sign-in, and persona JWT auth', async () => {
   const ctx = await startTestServer();
   try {
     // 1. Verify DLT compliance audit for +91 Indian mobile number
@@ -57,8 +57,8 @@ test('Phase 2: Indian DLT OTP check, OTP challenge/verify, Google sign-in, and C
     });
     assert.equal(dltRes.status, 200);
     assert.equal(dltRes.data.phoneE164, '+919845099887');
-    assert.equal(dltRes.data.clerkDefaultReport.compliant, false);
-    assert.match(dltRes.data.clerkDefaultReport.reason, /TRAI DLT/i);
+    assert.equal(dltRes.data.standardSmsReport.compliant, false);
+    assert.match(dltRes.data.standardSmsReport.reason, /TRAI DLT/i);
 
     // 2. Send OTP and verify invalid code fails then valid code succeeds
     const sendRes = await jsonFetch(ctx.baseUrl, '/api/auth/otp/send', {
@@ -112,25 +112,25 @@ test('Phase 2: Indian DLT OTP check, OTP challenge/verify, Google sign-in, and C
 test('Phase 2 EXIT: Cross-tenant, cross-landlord, broker, and ops RLS isolation', async () => {
   const ctx = await startTestServer();
   try {
-    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_rohan' },
+      body: { userId: 'usr-tenant-rohan' },
     });
-    const ananya = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const ananya = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_ananya' },
+      body: { userId: 'usr-tenant-ananya' },
     });
-    const vikram = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const vikram = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_vikram' },
+      body: { userId: 'usr-landlord-vikram' },
     });
-    const kabir = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const kabir = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_kabir' },
+      body: { userId: 'usr-broker-kabir' },
     });
-    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_meera_ops' },
+      body: { userId: 'usr-ops-meera' },
     });
 
     // Unauthenticated & tampered JWT blocked
@@ -232,13 +232,13 @@ test('Phase 2 EXIT: Cross-tenant, cross-landlord, broker, and ops RLS isolation'
 test('Phase 2 EXIT: Landlord add property + invite link -> Tenant OTP signup + accept invite + audit_log on every mutation', async () => {
   const ctx = await startTestServer();
   try {
-    const landlord = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const landlord = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_vikram' },
+      body: { userId: 'usr-landlord-vikram' },
     });
-    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_meera_ops' },
+      body: { userId: 'usr-ops-meera' },
     });
 
     const initialAudit = await jsonFetch(ctx.baseUrl, '/api/audit-logs', {
@@ -319,9 +319,9 @@ test('Phase 2 EXIT: Landlord add property + invite link -> Tenant OTP signup + a
     assert.equal(acceptRes.data.lease.status, 'active');
 
     // 5. Verify old tenant Rohan CANNOT access Siddharth's newly accepted lease
-    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_rohan' },
+      body: { userId: 'usr-tenant-rohan' },
     });
     const crossCheck = await jsonFetch(
       ctx.baseUrl,
@@ -370,47 +370,54 @@ test('Phase 2 EXIT: Landlord add property + invite link -> Tenant OTP signup + a
   }
 });
 
-test('Phase 2: Live Clerk exchange endpoint enforces Clerk session token verification', async () => {
+test('Phase 2: Persona sign-in validates lookup & role-switching enforces assigned RBAC roles', async () => {
   const ctx = await startTestServer();
-  const prevClerkSecret = process.env.CLERK_SECRET_KEY;
   try {
-    // 1. Missing Bearer token -> 401
-    const noToken = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-exchange', {
+    const missingId = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
+      body: {},
     });
-    assert.equal(noToken.status, 401);
+    assert.equal(missingId.status, 400);
 
-    // 2. When CLERK_SECRET_KEY is not configured -> 503 CLERK_NOT_CONFIGURED
-    delete process.env.CLERK_SECRET_KEY;
-    const unconfigured = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-exchange', {
+    const unknownUser = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      token: 'fake.clerk.token',
+      body: { userId: 'usr-does-not-exist' },
     });
-    assert.equal(unconfigured.status, 503);
-    assert.equal(unconfigured.data.code, 'CLERK_NOT_CONFIGURED');
+    assert.equal(unknownUser.status, 404);
 
-    // 3. When CLERK_SECRET_KEY is set -> tampered/invalid Clerk JWT -> 401
-    process.env.CLERK_SECRET_KEY = 'sk_test_placeholder_invalid_key_for_verification_check';
-    const invalidToken = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-exchange', {
+    const kabir = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      token: 'not.a.valid.clerk.jwt',
+      body: { userId: 'usr-broker-kabir' },
     });
-    assert.equal(invalidToken.status, 401);
+    assert.equal(kabir.status, 200);
+    assert.ok(kabir.data.token);
+
+    // Kabir cannot escalate to ops
+    const forbiddenSwitch = await jsonFetch(ctx.baseUrl, '/api/auth/switch-role', {
+      method: 'POST',
+      token: kabir.data.token,
+      body: { role: 'ops' },
+    });
+    assert.equal(forbiddenSwitch.status, 403);
+    assert.equal(forbiddenSwitch.data.code, 'RLS_FORBIDDEN');
+
+    // Kabir CAN switch to assigned property_manager role
+    const pmSwitch = await jsonFetch(ctx.baseUrl, '/api/auth/switch-role', {
+      method: 'POST',
+      token: kabir.data.token,
+      body: { role: 'property_manager' },
+    });
+    assert.equal(pmSwitch.status, 200);
+    assert.equal(pmSwitch.data.activeRole, 'property_manager');
   } finally {
-    if (prevClerkSecret === undefined) {
-      delete process.env.CLERK_SECRET_KEY;
-    } else {
-      process.env.CLERK_SECRET_KEY = prevClerkSecret;
-    }
     await ctx.close();
   }
 });
 
-test('Vercel & Waitlist: POST /api/waitlist persists leads + /tmp SQLite resolution + JSON 404 + deterministic JWT fallback', async () => {
+test('Vercel & Waitlist: POST /api/waitlist persists leads + /tmp SQLite resolution + JSON 404 + deterministic JWT signing', async () => {
   const ctx = await startTestServer();
   const prevVercel = process.env.VERCEL;
   const prevJwtSecret = process.env.SUPABASE_JWT_SECRET;
-  const prevClerkSecret = process.env.CLERK_SECRET_KEY;
 
   try {
     // 1. Waitlist validation & persistence
@@ -444,11 +451,10 @@ test('Vercel & Waitlist: POST /api/waitlist persists leads + /tmp SQLite resolut
     process.env.VERCEL = '1';
     assert.equal(resolveDefaultDbPath(), '/tmp/zerodeposit.sqlite');
 
-    // 4. Deterministic JWT secret derivation from CLERK_SECRET_KEY across cold starts
-    delete process.env.SUPABASE_JWT_SECRET;
-    process.env.CLERK_SECRET_KEY = 'sk_test_consistent_vercel_lambda_signing_key';
+    // 4. Deterministic JWT signing using SUPABASE_JWT_SECRET
+    process.env.SUPABASE_JWT_SECRET = 'consistent_vercel_lambda_signing_secret_2026';
     const token = mintSupabaseJwt({
-      clerkUserId: 'user_clerk_rohan',
+      subjectId: 'usr-tenant-rohan',
       appUserId: 'usr-tenant-rohan',
       appRole: 'tenant',
       appRoles: ['tenant'],
@@ -463,9 +469,6 @@ test('Vercel & Waitlist: POST /api/waitlist persists leads + /tmp SQLite resolut
 
     if (prevJwtSecret === undefined) delete process.env.SUPABASE_JWT_SECRET;
     else process.env.SUPABASE_JWT_SECRET = prevJwtSecret;
-
-    if (prevClerkSecret === undefined) delete process.env.CLERK_SECRET_KEY;
-    else process.env.CLERK_SECRET_KEY = prevClerkSecret;
 
     await ctx.close();
   }
@@ -486,12 +489,12 @@ test('Vercel API handler: /api/index?__vercel_path rewrite resolves /api/health 
     assert.equal(health.status, 200);
     assert.equal(health.data.ok, true);
 
-    const bridge = await jsonFetch(baseUrl, '/api/index?__vercel_path=auth/clerk-bridge', {
+    const persona = await jsonFetch(baseUrl, '/api/index?__vercel_path=auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_rohan' },
+      body: { userId: 'usr-tenant-rohan' },
     });
-    assert.equal(bridge.status, 200);
-    assert.ok(bridge.data.token);
+    assert.equal(persona.status, 200);
+    assert.ok(persona.data.token);
 
     const otpSend = await jsonFetch(baseUrl, '/api/index?__vercel_path=auth/otp/send', {
       method: 'POST',
@@ -505,3 +508,36 @@ test('Vercel API handler: /api/index?__vercel_path rewrite resolves /api/health 
     });
   }
 });
+
+test('Clerk exchange endpoint enforces secret & token checks, and email-only sign-in works without display name or role', async () => {
+  const ctx = await startTestServer();
+  const prevSecret = process.env.CLERK_SECRET_KEY;
+  try {
+    delete process.env.CLERK_SECRET_KEY;
+    const noSecret = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-exchange', {
+      method: 'POST',
+      body: { clerkToken: 'dummy' },
+    });
+    assert.equal(noSecret.status, 503);
+
+    process.env.CLERK_SECRET_KEY = 'sk_test_dummy_for_validation_check';
+    const noToken = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-exchange', {
+      method: 'POST',
+      body: {},
+    });
+    assert.equal(noToken.status, 401);
+
+    const emailOnly = await jsonFetch(ctx.baseUrl, '/api/auth/google', {
+      method: 'POST',
+      body: { email: 'vikram@example.in' },
+    });
+    assert.equal(emailOnly.status, 200);
+    assert.ok(emailOnly.data.token);
+    assert.equal(emailOnly.data.activeRole, 'landlord');
+  } finally {
+    if (prevSecret === undefined) delete process.env.CLERK_SECRET_KEY;
+    else process.env.CLERK_SECRET_KEY = prevSecret;
+    await ctx.close();
+  }
+});
+

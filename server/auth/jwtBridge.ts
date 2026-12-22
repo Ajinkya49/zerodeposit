@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 
-export type AppRole = 'tenant' | 'landlord' | 'broker' | 'ops';
+export type AppRole = 'tenant' | 'landlord' | 'property_manager' | 'broker' | 'ops';
 
 export interface SupabaseJwtClaims {
   sub: string;
@@ -17,20 +17,12 @@ export interface SupabaseJwtClaims {
   exp: number;
 }
 
-// Ephemeral fallback signing secret if neither SUPABASE_JWT_SECRET nor CLERK_SECRET_KEY is configured
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getJwtSecret(): string {
-  const configured = process.env.SUPABASE_JWT_SECRET;
+  const configured = process.env.SUPABASE_JWT_SECRET || process.env.JWT_SECRET;
   if (configured && configured.trim().length >= 16) {
     return configured.trim();
-  }
-  const clerkSecret = process.env.CLERK_SECRET_KEY;
-  if (clerkSecret && clerkSecret.trim().length >= 16) {
-    return crypto
-      .createHmac('sha256', clerkSecret.trim())
-      .update('zerodeposit-supabase-bridge-v1')
-      .digest('hex');
   }
   return EPHEMERAL_DEV_SECRET;
 }
@@ -45,7 +37,8 @@ function base64UrlDecode(input: string): string {
 }
 
 export function mintSupabaseJwt(params: {
-  clerkUserId: string;
+  subjectId?: string;
+  clerkUserId?: string;
   appUserId: string;
   appRole: AppRole;
   appRoles: AppRole[];
@@ -56,14 +49,15 @@ export function mintSupabaseJwt(params: {
 }): string {
   const now = Math.floor(Date.now() / 1000);
   const ttl = params.ttlSeconds ?? 3600;
+  const sub = params.subjectId || params.clerkUserId || params.appUserId;
 
   const header = { alg: 'HS256', typ: 'JWT' };
   const payload: SupabaseJwtClaims = {
-    sub: params.clerkUserId,
+    sub,
     app_user_id: params.appUserId,
     role: 'authenticated',
     aud: 'authenticated',
-    iss: 'https://clerk.zerodeposit.in/supabase-bridge',
+    iss: 'https://auth.zerodeposit.in/jwt',
     app_role: params.appRole,
     app_roles: params.appRoles,
     email: params.email ?? null,

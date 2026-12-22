@@ -1,4 +1,4 @@
-export type AppRole = 'tenant' | 'landlord' | 'broker' | 'ops';
+export type AppRole = 'tenant' | 'landlord' | 'property_manager' | 'broker' | 'ops';
 
 export interface AuthUserSummary {
   id: string;

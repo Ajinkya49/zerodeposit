@@ -26,6 +26,9 @@ export function AddPropertyModal({
   const [bhkType, setBhkType] = useState('2BHK');
   const [monthlyRentInr, setMonthlyRentInr] = useState('35000');
   const [coverageMonths, setCoverageMonths] = useState('6');
+  const [listingType, setListingType] = useState<'apartment' | 'flat' | 'pg' | 'shared'>('apartment');
+  const [depositOption, setDepositOption] = useState<'zero_deposit' | 'reduced_deposit' | 'installment' | 'standard'>('zero_deposit');
+  const [furnishing, setFurnishing] = useState('Semi-Furnished');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +65,9 @@ export function AddPropertyModal({
           bhkType,
           monthlyRentInr: Number(monthlyRentInr),
           coverageMonths: Number(coverageMonths),
+          listingType,
+          depositOption,
+          furnishing,
         },
       });
       setTitle('');
@@ -250,6 +256,56 @@ export function AddPropertyModal({
                     onChange={(e) => setCoverageMonths(e.target.value)}
                     className="w-full h-10 px-3 rounded border border-outline bg-surface font-mono text-sm text-on-surface focus:outline-none focus:border-primary"
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-outline">
+                <div>
+                  <label htmlFor="prop-listing-type" className="block font-label text-xs font-medium text-on-surface mb-1">
+                    Property type
+                  </label>
+                  <select
+                    id="prop-listing-type"
+                    value={listingType}
+                    onChange={(e) => setListingType(e.target.value as typeof listingType)}
+                    className="w-full h-10 px-2.5 rounded border border-outline bg-surface text-xs text-on-surface focus:outline-none focus:border-primary"
+                  >
+                    <option value="apartment">Apartment</option>
+                    <option value="flat">Builder / Indep. Flat</option>
+                    <option value="pg">PG / Co-Living</option>
+                    <option value="shared">Shared Accommodation</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="prop-deposit-opt" className="block font-label text-xs font-medium text-on-surface mb-1">
+                    Deposit option
+                  </label>
+                  <select
+                    id="prop-deposit-opt"
+                    value={depositOption}
+                    onChange={(e) => setDepositOption(e.target.value as typeof depositOption)}
+                    className="w-full h-10 px-2.5 rounded border border-outline bg-surface text-xs text-on-surface focus:outline-none focus:border-primary"
+                  >
+                    <option value="zero_deposit">Zero Deposit Guarantee</option>
+                    <option value="reduced_deposit">Reduced Deposit</option>
+                    <option value="installment">Deposit EMI</option>
+                    <option value="standard">Standard Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="prop-furnishing" className="block font-label text-xs font-medium text-on-surface mb-1">
+                    Furnishing
+                  </label>
+                  <select
+                    id="prop-furnishing"
+                    value={furnishing}
+                    onChange={(e) => setFurnishing(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded border border-outline bg-surface text-xs text-on-surface focus:outline-none focus:border-primary"
+                  >
+                    <option>Semi-Furnished</option>
+                    <option>Fully Furnished</option>
+                    <option>Unfurnished</option>
+                  </select>
                 </div>
               </div>
 

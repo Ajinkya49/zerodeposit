@@ -53,13 +53,13 @@ function verifyOtpHash(code: string, salt: string, expectedHex: string): boolean
 }
 
 /**
- * Clerk Default SMS Provider Check for India DLT:
+ * Shared International SMS Route Check for India DLT:
  * TRAI TCCCPR mandates registered Principal Entity ID, Content Template ID, and 6-char Sender Header.
- * Clerk's default shared SMS route does NOT supply merchant-specific DLT headers for +91 numbers
+ * Generic shared SMS routes do NOT supply merchant-specific DLT headers for +91 numbers
  * unless paired with a Custom SMS Webhook / India CPaaS adapter behind IOtpProvider.
  */
-export class ClerkDefaultSmsProvider implements IOtpProvider {
-  readonly providerName = 'clerk_default_sms';
+export class StandardSharedSmsProvider implements IOtpProvider {
+  readonly providerName = 'shared_intl_sms';
 
   checkIndianDltCompliance(phoneE164: string): DltComplianceReport {
     const isIndia = phoneE164.startsWith('+91');
@@ -72,7 +72,7 @@ export class ClerkDefaultSmsProvider implements IOtpProvider {
       templateIdConfigured: false,
       senderIdConfigured: false,
       reason: isIndia
-        ? 'TRAI DLT rules drop unregistered +91 OTP SMS sent over Clerk default shared routes without Entity ID & Template ID.'
+        ? 'TRAI DLT rules drop unregistered +91 OTP SMS sent over generic shared routes without Entity ID & Template ID.'
         : 'International route supported.',
       recommendedAlternative:
         'Built-in Sandbox IOtpProvider (preview) or Custom SMS Webhook adapter behind IOtpProvider',
@@ -80,7 +80,7 @@ export class ClerkDefaultSmsProvider implements IOtpProvider {
   }
 
   async sendOtp(): Promise<OtpChallengeResult> {
-    throw new Error('Clerk default SMS is blocked for +91 numbers without Indian DLT template registration.');
+    throw new Error('Shared SMS route is blocked for +91 numbers without Indian DLT template registration.');
   }
 
   async verifyOtp(): Promise<OtpVerifyResult> {
@@ -111,7 +111,7 @@ export class SandboxDltOtpProvider implements IOtpProvider {
       templateIdConfigured: true,
       senderIdConfigured: true,
       reason: isIndia
-        ? 'Clerk default SMS fails TRAI DLT for +91 without Entity/Template IDs. Routing via built-in IOtpProvider preview adapter (no external SMS API secrets required).'
+        ? 'Routing +91 OTP challenges via built-in IOtpProvider preview adapter (DLT Entity/Template compliant, zero external SMS secrets required).'
         : 'Preview OTP route ready.',
       recommendedAlternative: 'Pluggable Custom SMS Webhook behind IOtpProvider for live production SMS.',
     };

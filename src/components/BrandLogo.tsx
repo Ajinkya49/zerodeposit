@@ -64,9 +64,9 @@ export function BrandLogo({
     <span className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${className}`}>
       <ZeroDepositSymbol className={`text-primary shrink-0 ${symbolSize}`} />
       <span
-        className={`font-headline font-semibold tracking-[-0.025em] text-on-surface leading-none lowercase ${wordmarkSize}`}
+        className={`font-headline font-semibold tracking-[-0.025em] text-on-surface leading-none ${wordmarkSize}`}
       >
-        zerodeposit
+        Zero Deposit
       </span>
     </span>
   );

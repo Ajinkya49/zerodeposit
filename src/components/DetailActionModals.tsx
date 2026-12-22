@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CheckCircle2, FileText, X } from 'lucide-react';
+import { CheckCircle2, FileDown, FileText, X } from 'lucide-react';
 import { LeaseClaim, LeaseRecord } from '../data/leases';
 import { SMOOTH_EASE } from './AppDrawer';
 import { ZeroDepositSymbol } from './BrandLogo';
@@ -9,7 +9,7 @@ interface FileClaimModalProps {
   isOpen: boolean;
   lease: LeaseRecord;
   onClose: () => void;
-  onSubmitClaim: (claim: Omit<LeaseClaim, 'id' | 'submittedAt' | 'status'>) => void;
+  onSubmitClaim: (claim: Omit<LeaseClaim, 'id' | 'submittedAt' | 'status'>) => void | Promise<void>;
 }
 
 export function FileClaimModal({
@@ -22,12 +22,14 @@ export function FileClaimModal({
   const [amount, setAmount] = useState('8500');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setSubmittedId(null);
       setError('');
+      setSubmitting(false);
       setAmount('8500');
       setNotes('');
     }
@@ -42,8 +44,9 @@ export function FileClaimModal({
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen, onClose]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     const numeric = Number(amount);
     if (!Number.isFinite(numeric) || numeric < 500 || numeric > lease.guaranteeLimitNumeric) {
       setError(`Enter a claim amount between ₹500 and ${lease.guaranteeLimit}.`);
@@ -54,14 +57,21 @@ export function FileClaimModal({
       return;
     }
     setError('');
+    setSubmitting(true);
     const nextNum = 409 + lease.claims.length;
-    onSubmitClaim({
-      title: category.split(' ').slice(0, 3).join(' '),
-      category,
-      amount: numeric,
-      notes: notes.trim(),
-    });
-    setSubmittedId(`CLM-${nextNum}`);
+    try {
+      await onSubmitClaim({
+        title: category.split(' ').slice(0, 3).join(' '),
+        category,
+        amount: numeric,
+        notes: notes.trim(),
+      });
+      setSubmittedId(`CLM-${nextNum}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit move-out claim.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -158,9 +168,10 @@ export function FileClaimModal({
 
                 <button
                   type="submit"
-                  className="h-10 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer interactive-press"
+                  disabled={submitting}
+                  className="h-10 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer interactive-press"
                 >
-                  Submit claim for review
+                  {submitting ? 'Submitting claim...' : 'Submit claim for review'}
                 </button>
               </form>
             ) : (
@@ -202,6 +213,7 @@ interface DetailArtifactModalProps {
   onToggleAutopay: () => void;
   onClose: () => void;
   onDownloadCertificate: () => void;
+  onExportAgreementPdf: () => void;
 }
 
 export function DetailArtifactModal({
@@ -211,6 +223,7 @@ export function DetailArtifactModal({
   onToggleAutopay,
   onClose,
   onDownloadCertificate,
+  onExportAgreementPdf,
 }: DetailArtifactModalProps) {
   useEffect(() => {
     if (!artifact) return;
@@ -316,6 +329,14 @@ export function DetailArtifactModal({
                 <div className="p-3 border border-outline rounded text-xs text-on-surface-muted leading-relaxed">
                   Clause 8.2 (Zero Deposit Substitution): In lieu of a traditional cash security deposit, Landlord accepts NBFC Guarantee Certificate #{lease.certificateNo} up to {lease.guaranteeLimit} covering unpaid rent arrears and verified move-out physical damage.
                 </div>
+                <button
+                  type="button"
+                  onClick={onExportAgreementPdf}
+                  className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-primary-deep transition-colors cursor-pointer interactive-press"
+                >
+                  <FileDown className="w-4 h-4" aria-hidden="true" />
+                  <span>Export Agreement &amp; e-Stamp (PDF)</span>
+                </button>
               </div>
             )}
 
@@ -352,13 +373,23 @@ export function DetailArtifactModal({
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={onDownloadCertificate}
-                  className="h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer interactive-press"
-                >
-                  Download Guarantee Summary (.txt)
-                </button>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={onExportAgreementPdf}
+                    className="flex-1 h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-primary-deep transition-colors cursor-pointer interactive-press"
+                  >
+                    <FileDown className="w-4 h-4" aria-hidden="true" />
+                    <span>Download Agreement &amp; e-Stamp PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onDownloadCertificate}
+                    className="h-10 px-4 rounded border border-outline bg-surface text-on-surface font-label text-sm font-medium hover:bg-surface-subtle transition-colors cursor-pointer interactive-press"
+                  >
+                    Summary (.txt)
+                  </button>
+                </div>
               </div>
             )}
 

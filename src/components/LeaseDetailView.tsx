@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BedDouble,
+  FileDown,
   FileText,
   Gavel,
   Images,
@@ -14,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { LeaseClaim, LeaseRecord } from '../data/leases';
+import { downloadLeaseAgreementAndStampPdf } from '../lib/leasePdfExport';
 import { SMOOTH_EASE } from './AppDrawer';
 import {
   DetailArtifactModal,
@@ -26,14 +28,16 @@ import { ResilientImage } from './ResilientImage';
 interface LeaseDetailViewProps {
   leases: LeaseRecord[];
   activeLease: LeaseRecord;
+  canFileClaim?: boolean;
   onSelectLease: (leaseId: string) => void;
   onBackToLanding: () => void;
-  onAddClaim: (leaseId: string, claim: Omit<LeaseClaim, 'id' | 'submittedAt' | 'status'>) => void;
+  onAddClaim: (leaseId: string, claim: Omit<LeaseClaim, 'id' | 'submittedAt' | 'status'>) => void | Promise<void>;
 }
 
 export function LeaseDetailView({
   leases,
   activeLease,
+  canFileClaim = true,
   onSelectLease,
   onBackToLanding,
   onAddClaim,
@@ -76,6 +80,11 @@ export function LeaseDetailView({
     showToast(`Guarantee certificate #${activeLease.certificateNo} downloaded`);
   };
 
+  const handleExportAgreementPdf = () => {
+    const filename = downloadLeaseAgreementAndStampPdf(activeLease, { autopayActive });
+    showToast(`Exported ${filename}`);
+  };
+
   const roomIcon = (icon: 'sofa' | 'kitchen' | 'bed') => {
     if (icon === 'kitchen') return <UtensilsCrossed className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />;
     if (icon === 'bed') return <BedDouble className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />;
@@ -109,18 +118,28 @@ export function LeaseDetailView({
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <span className="hidden md:inline-block font-label text-xs font-medium text-success whitespace-nowrap">
               Active Guarantee
             </span>
             <button
               type="button"
-              onClick={() => setClaimModalOpen(true)}
-              className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={handleExportAgreementPdf}
+              className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded border border-outline bg-surface text-on-surface font-label text-sm font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Gavel className="w-4 h-4" aria-hidden="true" />
-              <span>File claim</span>
+              <FileDown className="w-4 h-4 text-primary" aria-hidden="true" />
+              <span className="hidden sm:inline">Export PDF</span>
             </button>
+            {canFileClaim && (
+              <button
+                type="button"
+                onClick={() => setClaimModalOpen(true)}
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Gavel className="w-4 h-4" aria-hidden="true" />
+                <span>File claim</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -357,13 +376,15 @@ export function LeaseDetailView({
                     <p className="font-body text-sm text-on-surface-muted">
                       No move-out claims filed on this lease yet.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setClaimModalOpen(true)}
-                      className="h-9 px-3 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle transition-colors cursor-pointer"
-                    >
-                      File first claim
-                    </button>
+                    {canFileClaim && (
+                      <button
+                        type="button"
+                        onClick={() => setClaimModalOpen(true)}
+                        className="h-9 px-3 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle transition-colors cursor-pointer"
+                      >
+                        File first claim
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3">
@@ -400,13 +421,28 @@ export function LeaseDetailView({
                   Key actions
                 </h3>
 
+                {canFileClaim ? (
+                  <button
+                    type="button"
+                    onClick={() => setClaimModalOpen(true)}
+                    className="w-full h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium flex items-center justify-between hover:bg-primary-deep transition-colors cursor-pointer"
+                  >
+                    <span>File move-out claim</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                ) : (
+                  <p className="p-3 rounded border border-outline bg-surface text-xs text-on-surface-muted">
+                    Move-out claims can only be initiated by the verified Landlord or Ops team.
+                  </p>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setClaimModalOpen(true)}
-                  className="w-full h-10 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium flex items-center justify-between hover:bg-primary-deep transition-colors cursor-pointer"
+                  onClick={handleExportAgreementPdf}
+                  className="w-full h-10 px-4 rounded bg-surface text-on-surface border border-outline font-label text-sm font-medium flex items-center justify-between hover:bg-surface-subtle transition-colors cursor-pointer"
                 >
-                  <span>File move-out claim</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  <span>Export Agreement &amp; e-Stamp PDF</span>
+                  <FileDown className="w-4 h-4 text-primary" aria-hidden="true" />
                 </button>
 
                 <button
@@ -500,8 +536,8 @@ export function LeaseDetailView({
         isOpen={claimModalOpen}
         lease={activeLease}
         onClose={() => setClaimModalOpen(false)}
-        onSubmitClaim={(claim) => {
-          onAddClaim(activeLease.id, claim);
+        onSubmitClaim={async (claim) => {
+          await onAddClaim(activeLease.id, claim);
           showToast('Move-out claim logged for 5-day tenant review');
         }}
       />
@@ -522,6 +558,7 @@ export function LeaseDetailView({
           });
         }}
         onDownloadCertificate={handleDownloadCertificate}
+        onExportAgreementPdf={handleExportAgreementPdf}
         onClose={() => setArtifactModal(null)}
       />
 

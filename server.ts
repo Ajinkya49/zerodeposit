@@ -1,9 +1,20 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { createApiRouter } from './server/app.ts';
 import { createDatabase } from './server/db/database.ts';
+
+dotenv.config();
+const envPath = path.resolve(process.cwd(), '.env');
+if (fs.existsSync(envPath)) {
+  const parsed = dotenv.parse(fs.readFileSync(envPath));
+  for (const [k, v] of Object.entries(parsed)) {
+    if (v && v.trim() !== '') {
+      process.env[k] = v.trim();
+    }
+  }
+}
 
 async function startServer() {
   const app = express();

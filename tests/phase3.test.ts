@@ -16,6 +16,12 @@ import {
   evaluateEligibilityV1,
   sanitizeScoringInput,
 } from '../server/services/eligibility/scoring.ts';
+import { SAMPLE_LEASES } from '../src/data/leases.ts';
+import {
+  buildLeaseAgreementAndStampPdf,
+  buildLeasePdfFilename,
+  normalizePdfText,
+} from '../src/lib/leasePdfExport.ts';
 
 async function startTestServer() {
   const db = createDatabase(':memory:');
@@ -168,17 +174,17 @@ test('Phase 3 EXIT: Consent ledger gate, mock provider flow, co-signer unlock, r
   }) as typeof fetch;
 
   try {
-    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const rohan = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_rohan' },
+      body: { userId: 'usr-tenant-rohan' },
     });
-    const ananya = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const ananya = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_ananya' },
+      body: { userId: 'usr-tenant-ananya' },
     });
-    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/clerk-bridge', {
+    const ops = await jsonFetch(ctx.baseUrl, '/api/auth/persona', {
       method: 'POST',
-      body: { clerkUserId: 'user_clerk_meera_ops' },
+      body: { userId: 'usr-ops-meera' },
     });
 
     // 1. Running eligibility BEFORE explicit DPDP consent MUST fail with 403 CONSENT_REQUIRED
@@ -356,4 +362,37 @@ test('Phase 3 EXIT: Consent ledger gate, mock provider flow, co-signer unlock, r
     globalThis.fetch = originalFetch;
     await ctx.close();
   }
+});
+
+test('Lease PDF Export: generates multi-page formatted agreement & e-stamping PDF without Rupee mojibake', () => {
+  const lease = SAMPLE_LEASES[0];
+  assert.equal(
+    normalizePdfText('₹2,40,000 · Karnataka e-Stamp — ₹500'),
+    'Rs. 2,40,000 | Karnataka e-Stamp - Rs. 500'
+  );
+  assert.equal(
+    buildLeasePdfFilename(lease),
+    'ZeroDeposit-Agreement-eStamp-ZD-BLR-2026-0194.pdf'
+  );
+
+  const doc = buildLeaseAgreementAndStampPdf(lease, {
+    autopayActive: true,
+    exportedAt: '16 Dec 2026',
+  });
+  assert.ok(doc.getNumberOfPages() >= 2, 'Expected at least 2 pages for e-Stamp + Agreement');
+
+  const pdfBytes = Buffer.from(doc.output('arraybuffer'));
+  assert.equal(pdfBytes.subarray(0, 5).toString('ascii'), '%PDF-');
+  assert.ok(pdfBytes.length > 4000, 'Expected substantial formatted PDF payload');
+
+  // Inspect page stream content directly via jsPDF internal pages array to confirm normalized copy & e-Stamp content
+  const internalPages = (doc as unknown as { internal: { pages: string[][] } }).internal.pages
+    .flat()
+    .join('\n');
+  assert.ok(internalPages.includes('INDIA NON-JUDICIAL DIGITAL E-STAMPING CERTIFICATE'));
+  assert.ok(internalPages.includes('FINALIZED LEAVE & LICENSE RENTAL AGREEMENT'));
+  assert.ok(internalPages.includes('IN-ESTP-ZDBLR20260194'));
+  assert.ok(internalPages.includes('Karnataka e-Stamp'));
+  assert.ok(internalPages.includes('#ZD-BLR-2026-0194'));
+  assert.ok(!internalPages.includes('₹'), 'Should normalize raw ₹ before rendering Helvetica text');
 });

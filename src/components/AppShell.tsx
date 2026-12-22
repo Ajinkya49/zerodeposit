@@ -3,28 +3,43 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
+  Bot,
   Building2,
   CheckCircle2,
   ClipboardCheck,
   FileText,
   Home,
+  IndianRupee,
   Info,
+  Layers,
   LayoutDashboard,
+  LifeBuoy,
+  LineChart,
   Link2,
   LogOut,
   Menu,
   Plus,
+  Search,
   ShieldCheck,
+  Users,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, AppRole } from '../lib/apiClient';
 import { AddPropertyModal } from './AddPropertyModal';
+import { AdminConsoleView } from './AdminConsoleView';
+import { AiAssistantPanel } from './AiAssistantPanel';
 import { AppDrawer, DrawerNavItem, SMOOTH_EASE } from './AppDrawer';
 import { BrandLogo } from './BrandLogo';
-import { EligibilityFlowView } from './EligibilityFlowView';
+import { ClerkNavUserButton } from './ClerkGoogleAuth';
 import { InviteLinkModal } from './InviteLinkModal';
+import { LandlordManagerModules } from './LandlordManagerModules';
 import { LeaseDetailView } from './LeaseDetailView';
+import { RentalFinanceAndServices } from './RentalFinanceAndServices';
+import { TenantPortalModules } from './TenantPortalModules';
 import { LeaseRecord, SAMPLE_LEASES } from '../data/leases';
+import { DEPOSIT_OPTION_LABELS, LISTING_TYPE_LABELS } from '../data/rentalOsCatalog';
 
 interface DbUnit {
   id: string;
@@ -48,6 +63,9 @@ interface DbProperty {
   city: string;
   pincode: string;
   e_stamp_state: string;
+  listing_type?: string;
+  deposit_option?: string;
+  furnishing?: string;
   landlord_name?: string;
   units: DbUnit[];
 }
@@ -124,10 +142,28 @@ interface InvitePreview {
   landlord_name: string | null;
 }
 
-export type ShellSection = 'overview' | 'eligibility' | 'properties' | 'leases' | 'consents' | 'ops_audit';
+export type ShellSection =
+  | 'overview'
+  | 'search_apps'
+  | 'passport'
+  | 'payments'
+  | 'care_support'
+  | 'screening'
+  | 'property_ops'
+  | 'intelligence'
+  | 'finance'
+  | 'eligibility'
+  | 'services'
+  | 'ai_agreements'
+  | 'leases'
+  | 'properties'
+  | 'consents'
+  | 'admin_ops'
+  | 'ops_audit';
 
 interface AppShellProps {
   initialSection?: ShellSection;
+  preselectedUnitId?: string | null;
   onBackToLanding: () => void;
   onRequireSignInForInvite: (inviteToken: string, title: string) => void;
 }
@@ -138,6 +174,7 @@ function formatInr(val: number): string {
 
 export function AppShell({
   initialSection = 'overview',
+  preselectedUnitId = null,
   onBackToLanding,
   onRequireSignInForInvite,
 }: AppShellProps) {
@@ -168,10 +205,10 @@ export function AppShell({
   const [manualInviteInput, setManualInviteInput] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((p) => (p === msg ? null : p)), 3500);
-  };
+  }, []);
 
   const loadWorkspaceData = useCallback(async () => {
     if (!session) return;
@@ -199,6 +236,7 @@ export function AppShell({
           token: session.token,
         });
         setAuditLogs(auditRes.auditLogs);
+        setOutboxEvents([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load workspace data.');
@@ -288,7 +326,7 @@ export function AppShell({
           },
           {
             date: '05 Dec 2026',
-            item: 'Zero Deposit Guarantee Fee',
+            item: 'Partner Guarantee Fee',
             amount: formatInr(d.monthly_fee_inr),
             status: d.status === 'active' ? 'Paid' : 'Scheduled',
           },
@@ -382,12 +420,16 @@ export function AppShell({
     setManualInviteInput('');
   };
 
-  // If user is inspecting a specific lease detail view inside the authenticated shell
   if (selectedLeaseDetail && session) {
     return (
       <LeaseDetailView
         leases={[selectedLeaseDetail]}
         activeLease={selectedLeaseDetail}
+        canFileClaim={
+          session.activeRole === 'landlord' ||
+          session.activeRole === 'property_manager' ||
+          session.activeRole === 'ops'
+        }
         onSelectLease={() => {}}
         onBackToLanding={() => setSelectedLeaseDetail(null)}
         onAddClaim={async (leaseId, claim) => {
@@ -407,7 +449,6 @@ export function AppShell({
     );
   }
 
-  // If user arrived with an invite token while signed out
   if (!session && pendingInviteToken) {
     return (
       <div className="min-h-screen bg-background text-on-background flex flex-col">
@@ -438,20 +479,32 @@ export function AppShell({
             {invitePreview ? (
               <div className="mt-4 space-y-4">
                 <p className="font-body text-sm text-on-surface-muted">
-                  Invited by <strong className="text-on-surface">{invitePreview.landlord_name || 'Property Owner'}</strong> · {invitePreview.address_line}, {invitePreview.city}
+                  Invited by{' '}
+                  <strong className="text-on-surface">
+                    {invitePreview.landlord_name || 'Property Owner'}
+                  </strong>{' '}
+                  · {invitePreview.address_line}, {invitePreview.city}
                 </p>
                 <div className="grid grid-cols-3 gap-3 font-mono tabular-nums">
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
                     <span className="font-label text-xs text-on-surface-muted block">Rent</span>
-                    <span className="text-base font-semibold text-on-surface">{formatInr(invitePreview.monthly_rent_inr)}</span>
+                    <span className="text-base font-semibold text-on-surface">
+                      {formatInr(invitePreview.monthly_rent_inr)}
+                    </span>
                   </div>
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
                     <span className="font-label text-xs text-on-surface-muted block">Guarantee</span>
-                    <span className="text-base font-semibold text-primary">{formatInr(invitePreview.guarantee_limit_inr)}</span>
+                    <span className="text-base font-semibold text-primary">
+                      {formatInr(invitePreview.guarantee_limit_inr)}
+                    </span>
                   </div>
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
-                    <span className="font-label text-xs text-on-surface-muted block">Monthly Fee</span>
-                    <span className="text-base font-semibold text-on-surface">{formatInr(invitePreview.monthly_fee_inr)}</span>
+                    <span className="font-label text-xs text-on-surface-muted block">
+                      Monthly Fee
+                    </span>
+                    <span className="text-base font-semibold text-on-surface">
+                      {formatInr(invitePreview.monthly_fee_inr)}
+                    </span>
                   </div>
                 </div>
                 <button
@@ -461,7 +514,7 @@ export function AppShell({
                   }
                   className="w-full h-10 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep transition-colors cursor-pointer"
                 >
-                  Sign in with Phone OTP or Google to accept
+                  Sign in with Email or Google to accept
                 </button>
               </div>
             ) : (
@@ -478,20 +531,54 @@ export function AppShell({
   if (!session) return null;
 
   const role: AppRole = session.activeRole;
-  const navItems: { key: ShellSection; label: string }[] = [
-    { key: 'overview', label: 'Overview' },
-    ...(role === 'tenant' || role === 'ops'
-      ? [{ key: 'eligibility' as ShellSection, label: '90s Eligibility' }]
-      : []),
-    { key: 'leases', label: 'Leases' },
-    ...(role === 'landlord' || role === 'broker' || role === 'ops'
-      ? [{ key: 'properties' as ShellSection, label: 'Properties' }]
-      : []),
-    ...(role === 'tenant' || role === 'ops'
-      ? [{ key: 'consents' as ShellSection, label: 'Consents' }]
-      : []),
+  const isOwnerSide =
+    role === 'landlord' || role === 'property_manager' || role === 'broker';
+
+  // Top Header Concise Navigation (max 7 concise tabs per active role)
+  const navItems: { key: ShellSection; label: string }[] =
+    role === 'tenant'
+      ? [
+          { key: 'overview', label: 'Overview' },
+          { key: 'search_apps', label: 'Search & Apply' },
+          { key: 'passport', label: 'Passport' },
+          { key: 'payments', label: 'Rent & Splits' },
+          { key: 'care_support', label: 'Care' },
+          { key: 'finance', label: 'Finance' },
+          { key: 'services', label: 'Services' },
+          { key: 'ai_agreements', label: 'AI & Docs' },
+        ]
+      : isOwnerSide
+        ? [
+            { key: 'overview', label: 'Overview' },
+            { key: 'properties', label: 'Properties' },
+            { key: 'screening', label: 'Tenants & Rent' },
+            { key: 'property_ops', label: 'Digital Passport' },
+            { key: 'intelligence', label: 'Intelligence' },
+            { key: 'services', label: 'Services' },
+            { key: 'ai_agreements', label: 'AI & Drafts' },
+          ]
+        : [
+            { key: 'overview', label: 'Overview' },
+            { key: 'admin_ops', label: 'Admin Console' },
+            { key: 'finance', label: 'Finance Desk' },
+            { key: 'services', label: 'Services' },
+            { key: 'screening', label: 'Applications' },
+            { key: 'ai_agreements', label: 'AI & Drafts' },
+            { key: 'ops_audit', label: 'Audit & Outbox' },
+          ];
+
+  // Full Role Directory in Slide-out Drawer
+  const fullDrawerSections: { key: ShellSection; label: string }[] = [
+    ...navItems,
+    { key: 'leases', label: 'Leases & PDF Certificates' },
+    ...(role === 'tenant' ? [{ key: 'consents' as ShellSection, label: 'DPDP Consents' }] : []),
+    ...(isOwnerSide ? [{ key: 'finance' as ShellSection, label: 'Deposit Finance' }] : []),
     ...(role === 'ops'
-      ? [{ key: 'ops_audit' as ShellSection, label: 'Audit & Outbox' }]
+      ? [
+          { key: 'properties' as ShellSection, label: 'All Properties' },
+          { key: 'property_ops' as ShellSection, label: 'Digital Passports' },
+          { key: 'intelligence' as ShellSection, label: 'Portfolio Intelligence' },
+        ]
       : []),
   ];
 
@@ -499,20 +586,40 @@ export function AppShell({
     switch (key) {
       case 'overview':
         return <LayoutDashboard className="w-4 h-4" aria-hidden="true" />;
+      case 'search_apps':
+        return <Search className="w-4 h-4" aria-hidden="true" />;
+      case 'passport':
+        return <BadgeCheck className="w-4 h-4" aria-hidden="true" />;
+      case 'payments':
+        return <IndianRupee className="w-4 h-4" aria-hidden="true" />;
+      case 'care_support':
+        return <LifeBuoy className="w-4 h-4" aria-hidden="true" />;
+      case 'screening':
+        return <Users className="w-4 h-4" aria-hidden="true" />;
+      case 'property_ops':
+        return <Layers className="w-4 h-4" aria-hidden="true" />;
+      case 'intelligence':
+        return <LineChart className="w-4 h-4" aria-hidden="true" />;
+      case 'finance':
       case 'eligibility':
         return <ShieldCheck className="w-4 h-4" aria-hidden="true" />;
+      case 'services':
+        return <Wrench className="w-4 h-4" aria-hidden="true" />;
+      case 'ai_agreements':
+        return <Bot className="w-4 h-4" aria-hidden="true" />;
       case 'leases':
         return <FileText className="w-4 h-4" aria-hidden="true" />;
       case 'properties':
         return <Building2 className="w-4 h-4" aria-hidden="true" />;
       case 'consents':
         return <CheckCircle2 className="w-4 h-4" aria-hidden="true" />;
+      case 'admin_ops':
       case 'ops_audit':
         return <ClipboardCheck className="w-4 h-4" aria-hidden="true" />;
     }
   };
 
-  const drawerNavItems: DrawerNavItem[] = navItems.map((item) => ({
+  const drawerNavItems: DrawerNavItem[] = fullDrawerSections.map((item) => ({
     id: `shell-${item.key}`,
     label: item.label,
     active: section === item.key,
@@ -523,7 +630,7 @@ export function AppShell({
   const drawerSecondaryItems: DrawerNavItem[] = [
     {
       id: 'shell-home',
-      label: 'Public landing page',
+      label: 'Public Marketplace & Home',
       icon: <Home className="w-4 h-4 text-on-surface-muted" aria-hidden="true" />,
       onClick: onBackToLanding,
     },
@@ -541,11 +648,14 @@ export function AppShell({
   const totalProtected = leases.reduce((acc, l) => acc + l.guarantee_limit_inr, 0);
   const activeCount = leases.filter((l) => l.status === 'active').length;
 
+  const formatRoleLabel = (r: string) =>
+    r === 'property_manager' ? 'Property Manager' : r;
+
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col">
-      {/* Authenticated 3-Zone Sticky Header + App Drawer Toggle */}
+      {/* Authenticated 3-Zone Sticky Header */}
       <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-xs border-b border-outline">
-        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-4 md:gap-8">
+        <div className="grid-shell border-x border-outline px-4 md:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
@@ -559,15 +669,17 @@ export function AppShell({
               type="button"
               onClick={onBackToLanding}
               className="flex items-center cursor-pointer whitespace-nowrap shrink-0"
-              aria-label="zerodeposit landing page"
+              aria-label="Zero Deposit landing page"
             >
               <BrandLogo variant="lockup" size="sm" />
             </button>
           </div>
 
-          <nav aria-label="Workspace navigation" className="hidden md:flex items-center gap-6 h-full">
+          <nav aria-label="Workspace navigation" className="hidden lg:flex items-center gap-5 h-full">
             {navItems.map((item) => {
-              const active = section === item.key;
+              const active =
+                section === item.key ||
+                (item.key === 'finance' && section === 'eligibility');
               return (
                 <button
                   key={item.key}
@@ -592,9 +704,12 @@ export function AppShell({
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
+            <ClerkNavUserButton />
             <span className="hidden sm:inline font-label text-xs text-on-surface-muted whitespace-nowrap">
               {session.profile?.full_name || 'Member'} <span aria-hidden="true">·</span>{' '}
-              <span className="text-on-surface font-medium capitalize">{role}</span>
+              <span className="text-on-surface font-medium capitalize">
+                {formatRoleLabel(role)}
+              </span>
             </span>
             <button
               type="button"
@@ -617,21 +732,22 @@ export function AppShell({
           <section className="px-6 py-5 border-b border-outline flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-label text-xs font-semibold text-primary mb-1 capitalize">
-                {role} Workspace <span aria-hidden="true">·</span> RLS Enforced
+                Zero Deposit · {formatRoleLabel(role)} Workspace <span aria-hidden="true">·</span>{' '}
+                RLS Enforced
               </p>
               <h1 className="font-headline text-2xl md:text-3xl font-semibold tracking-tight text-on-surface">
                 {role === 'landlord'
-                  ? 'Properties, units & tenant invites'
-                  : role === 'broker'
-                    ? 'Assigned deals & guarantee links'
+                  ? 'Owner portfolio, applicants & rent collections'
+                  : role === 'property_manager' || role === 'broker'
+                    ? 'Managed properties, inspections & renewals'
                     : role === 'ops'
-                      ? 'Underwriting, audit log & outbox'
-                      : 'My leases & deposit guarantees'}
+                      ? 'Internal business operations, partner desk & audits'
+                      : 'Rental Passport, home search & rent lifecycle'}
               </h1>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {(role === 'tenant' || role === 'ops') && section !== 'eligibility' && (
+              {(role === 'tenant' || role === 'ops') && (
                 <button
                   type="button"
                   onClick={() => setSection('eligibility')}
@@ -641,7 +757,7 @@ export function AppShell({
                   <span>90-sec Eligibility Check</span>
                 </button>
               )}
-              {(role === 'landlord' || role === 'ops') && (
+              {(role === 'landlord' || role === 'property_manager' || role === 'ops') && (
                 <button
                   type="button"
                   onClick={() => setAddPropOpen(true)}
@@ -651,18 +767,30 @@ export function AppShell({
                   <span>Add property</span>
                 </button>
               )}
+              {role === 'ops' && section !== 'admin_ops' && (
+                <button
+                  type="button"
+                  onClick={() => setSection('admin_ops')}
+                  className="inline-flex items-center gap-1.5 h-10 px-4 rounded border border-outline bg-surface font-label text-sm font-medium text-on-surface hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ClipboardCheck className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <span>Open Admin Console</span>
+                </button>
+              )}
             </div>
           </section>
 
-          {/* Mobile Section Tabs */}
-          <div className="md:hidden flex items-center gap-1 p-2 border-b border-outline bg-surface-subtle overflow-x-auto">
+          {/* Tablet/Mobile Section Tabs */}
+          <div className="lg:hidden flex items-center gap-1 p-2 border-b border-outline bg-surface-subtle overflow-x-auto">
             {navItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setSection(item.key)}
                 className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap shrink-0 ${
-                  section === item.key ? 'bg-surface text-on-surface shadow-xs' : 'text-on-surface-muted'
+                  section === item.key
+                    ? 'bg-surface text-on-surface shadow-xs'
+                    : 'text-on-surface-muted'
                 }`}
               >
                 {item.label}
@@ -673,11 +801,15 @@ export function AppShell({
           {/* Pending Invite Acceptance Card */}
           {pendingInviteToken && invitePreview && (
             <section className="p-6 border-b border-outline bg-primary-soft/50">
-              <form onSubmit={handleAcceptInvite} className="max-w-3xl bg-surface border border-primary/30 rounded-lg p-5 space-y-4">
+              <form
+                onSubmit={handleAcceptInvite}
+                className="max-w-3xl bg-surface border border-primary/30 rounded-lg p-5 space-y-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="font-label text-xs font-semibold text-primary">
-                      Pending Lease Invite <span aria-hidden="true">·</span> {invitePreview.certificate_no}
+                      Pending Lease Invite <span aria-hidden="true">·</span>{' '}
+                      {invitePreview.certificate_no}
                     </p>
                     <h2 className="font-headline text-lg font-semibold text-on-surface mt-0.5">
                       {invitePreview.property_title} ({invitePreview.unit_label})
@@ -694,16 +826,28 @@ export function AppShell({
 
                 <div className="grid grid-cols-3 gap-3 font-mono tabular-nums text-sm">
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
-                    <span className="font-label text-xs text-on-surface-muted block">Monthly Rent</span>
-                    <span className="font-semibold text-on-surface">{formatInr(invitePreview.monthly_rent_inr)}</span>
+                    <span className="font-label text-xs text-on-surface-muted block">
+                      Monthly Rent
+                    </span>
+                    <span className="font-semibold text-on-surface">
+                      {formatInr(invitePreview.monthly_rent_inr)}
+                    </span>
                   </div>
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
-                    <span className="font-label text-xs text-on-surface-muted block">Guarantee Cover</span>
-                    <span className="font-semibold text-primary">{formatInr(invitePreview.guarantee_limit_inr)}</span>
+                    <span className="font-label text-xs text-on-surface-muted block">
+                      Guarantee Cover
+                    </span>
+                    <span className="font-semibold text-primary">
+                      {formatInr(invitePreview.guarantee_limit_inr)}
+                    </span>
                   </div>
                   <div className="p-3 bg-surface-subtle border border-outline rounded">
-                    <span className="font-label text-xs text-on-surface-muted block">Monthly Fee</span>
-                    <span className="font-semibold text-on-surface">{formatInr(invitePreview.monthly_fee_inr)}</span>
+                    <span className="font-label text-xs text-on-surface-muted block">
+                      Monthly Fee
+                    </span>
+                    <span className="font-semibold text-on-surface">
+                      {formatInr(invitePreview.monthly_fee_inr)}
+                    </span>
                   </div>
                 </div>
 
@@ -715,7 +859,7 @@ export function AppShell({
                     className="mt-0.5 rounded border-outline-strong text-primary focus:ring-primary"
                   />
                   <span>
-                    I grant explicit consent under the Digital Personal Data Protection (DPDP) Act 2023 for DigiLocker eKYC, Account Aggregator verification, and NBFC guarantee issuance.
+                    I grant explicit consent under the Digital Personal Data Protection (DPDP) Act 2023 for DigiLocker eKYC, Account Aggregator verification, and NBFC partner guarantee issuance.
                   </span>
                 </label>
 
@@ -724,20 +868,20 @@ export function AppShell({
                   disabled={acceptingInvite}
                   className="h-10 px-5 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer"
                 >
-                  {acceptingInvite ? 'Activating guarantee...' : 'Accept invite & activate guarantee'}
+                  {acceptingInvite
+                    ? 'Activating guarantee...'
+                    : 'Accept invite & activate guarantee'}
                 </button>
               </form>
             </section>
           )}
 
-          {/* Error Banner */}
           {error && (
             <div className="p-4 m-6 rounded border border-error/30 bg-error-container text-on-error-container text-sm">
               {error}
             </div>
           )}
 
-          {/* Loading Skeleton State */}
           {loading ? (
             <div className="divide-y divide-outline" aria-busy="true" aria-label="Loading workspace">
               <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline">
@@ -763,397 +907,628 @@ export function AppShell({
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.18, ease: SMOOTH_EASE }}
               >
-              {/* Eligibility Tab View */}
-              {section === 'eligibility' && (role === 'tenant' || role === 'ops') && (
-                <EligibilityFlowView
-                  token={session.token}
-                  onDataMutated={() => loadWorkspaceData()}
-                  onToast={(msg) => showToast(msg)}
-                />
-              )}
+                {/* ================= RENTALOS FEATURE MODULES ================= */}
 
-              {/* 4-Column KPI Strip */}
-              {section !== 'eligibility' && (
-                <section className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline border-b border-outline">
-                  <div className="p-5">
-                    <p className="font-label text-xs text-on-surface-muted mb-1">Visible properties</p>
-                    <p className="font-mono text-2xl font-semibold text-on-surface tabular-nums">
-                      {properties.length}
-                    </p>
-                  </div>
-                  <div className="p-5">
-                    <p className="font-label text-xs text-on-surface-muted mb-1">Scoped leases</p>
-                    <p className="font-mono text-2xl font-semibold text-on-surface tabular-nums">
-                      {leases.length}
-                    </p>
-                  </div>
-                  <div className="p-5">
-                    <p className="font-label text-xs text-on-surface-muted mb-1">Active guarantees</p>
-                    <p className="font-mono text-2xl font-semibold text-success tabular-nums">
-                      {activeCount}
-                    </p>
-                  </div>
-                  <div className="p-5">
-                    <p className="font-label text-xs text-on-surface-muted mb-1">Protected value</p>
-                    <p className="font-mono text-2xl font-semibold text-primary tabular-nums">
-                      {formatInr(totalProtected)}
-                    </p>
-                  </div>
-                </section>
-              )}
+                {/* Tenant Modules */}
+                {(section === 'search_apps' ||
+                  section === 'passport' ||
+                  section === 'payments' ||
+                  section === 'care_support') && (
+                  <TenantPortalModules
+                    token={session.token}
+                    mode={
+                      section === 'search_apps'
+                        ? 'search_apps'
+                        : section === 'passport'
+                          ? 'passport_vault'
+                          : section === 'payments'
+                            ? 'payments_splits'
+                            : 'care_support'
+                    }
+                    properties={properties.map((p) => ({ id: p.id, title: p.title }))}
+                    leases={leases.map((l) => ({
+                      id: l.id,
+                      certificate_no: l.certificate_no,
+                      property_title: l.property_title,
+                    }))}
+                    preselectedUnitId={preselectedUnitId}
+                    onToast={showToast}
+                    onDataChanged={loadWorkspaceData}
+                  />
+                )}
 
-              {/* Overview & Properties Section */}
-              {(section === 'overview' || section === 'properties') &&
-                (role === 'landlord' || role === 'broker' || role === 'ops') && (
+                {/* Landlord & Property Manager Modules */}
+                {(section === 'screening' ||
+                  section === 'property_ops' ||
+                  section === 'intelligence') && (
+                  <LandlordManagerModules
+                    token={session.token}
+                    mode={
+                      section === 'screening'
+                        ? 'screening_collections'
+                        : section === 'property_ops'
+                          ? 'property_ops'
+                          : 'intelligence'
+                    }
+                    properties={properties.map((p) => ({
+                      id: p.id,
+                      title: p.title,
+                      city: p.city,
+                    }))}
+                    onToast={showToast}
+                    onDataChanged={loadWorkspaceData}
+                  />
+                )}
+
+                {/* Rental Finance, 90s Eligibility & Home Services Marketplace */}
+                {(section === 'finance' ||
+                  section === 'eligibility' ||
+                  section === 'services') && (
+                  <RentalFinanceAndServices
+                    token={session.token}
+                    mode={section}
+                    properties={properties.map((p) => ({
+                      id: p.id,
+                      title: p.title,
+                      city: p.city,
+                    }))}
+                    leases={leases.map((l) => ({
+                      id: l.id,
+                      certificate_no: l.certificate_no,
+                      property_title: l.property_title,
+                    }))}
+                    onToast={showToast}
+                    onDataChanged={loadWorkspaceData}
+                  />
+                )}
+
+                {/* AI Rental Assistant + Smart Agreement Builder */}
+                {section === 'ai_agreements' && (
+                  <AiAssistantPanel
+                    token={session.token}
+                    role={formatRoleLabel(role)}
+                    defaultPropertyTitle={properties[0]?.title || 'Verma Courtyard 2BHK'}
+                    defaultCity={properties[0]?.city || 'Bengaluru'}
+                    onToast={showToast}
+                  />
+                )}
+
+                {/* Internal Admin & Business Console (Ops Only) */}
+                {section === 'admin_ops' && role === 'ops' && (
+                  <AdminConsoleView
+                    token={session.token}
+                    onToast={showToast}
+                    onDataChanged={loadWorkspaceData}
+                  />
+                )}
+
+                {/* ================= OVERVIEW KPI STRIP & QUICK LAUNCH ================= */}
+                {section === 'overview' && (
+                  <>
+                    <section className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-outline border-b border-outline">
+                      <div className="p-5">
+                        <p className="font-label text-xs text-on-surface-muted mb-1">
+                          Visible properties
+                        </p>
+                        <p className="font-mono text-2xl font-semibold text-on-surface tabular-nums">
+                          {properties.length}
+                        </p>
+                      </div>
+                      <div className="p-5">
+                        <p className="font-label text-xs text-on-surface-muted mb-1">
+                          Scoped leases
+                        </p>
+                        <p className="font-mono text-2xl font-semibold text-on-surface tabular-nums">
+                          {leases.length}
+                        </p>
+                      </div>
+                      <div className="p-5">
+                        <p className="font-label text-xs text-on-surface-muted mb-1">
+                          Active guarantees
+                        </p>
+                        <p className="font-mono text-2xl font-semibold text-success tabular-nums">
+                          {activeCount}
+                        </p>
+                      </div>
+                      <div className="p-5">
+                        <p className="font-label text-xs text-on-surface-muted mb-1">
+                          Protected value
+                        </p>
+                        <p className="font-mono text-2xl font-semibold text-primary tabular-nums">
+                          {formatInr(totalProtected)}
+                        </p>
+                      </div>
+                    </section>
+
+                    {/* Role-Tailored Quick Action Launchpad */}
+                    <section className="p-6 border-b border-outline bg-surface-subtle/50">
+                      <p className="font-label text-xs font-semibold text-primary mb-3">
+                        All-in-One Zero Deposit Modules
+                      </p>
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        {(role === 'tenant'
+                          ? [
+                              {
+                                key: 'search_apps' as ShellSection,
+                                title: 'Search & Apply',
+                                sub: 'Flats, PGs & deposit options',
+                              },
+                              {
+                                key: 'passport' as ShellSection,
+                                title: 'Rental Passport & Vault',
+                                sub: 'Consent sharing & DigiLocker',
+                              },
+                              {
+                                key: 'payments' as ShellSection,
+                                title: 'Rent, Splits & Refunds',
+                                sub: 'HRA receipts & disputes',
+                              },
+                              {
+                                key: 'care_support' as ShellSection,
+                                title: 'Maintenance & Support',
+                                sub: 'Log repairs & tickets',
+                              },
+                            ]
+                          : isOwnerSide
+                            ? [
+                                {
+                                  key: 'screening' as ShellSection,
+                                  title: 'Applicants & Collections',
+                                  sub: 'Passport screening & reminders',
+                                },
+                                {
+                                  key: 'property_ops' as ShellSection,
+                                  title: 'Property Digital Passport',
+                                  sub: 'Inspections, inventory & expenses',
+                                },
+                                {
+                                  key: 'intelligence' as ShellSection,
+                                  title: 'Rental Intelligence',
+                                  sub: 'Net yield, renewals & CSV report',
+                                },
+                                {
+                                  key: 'ai_agreements' as ShellSection,
+                                  title: 'Smart Agreement & AI',
+                                  sub: 'e-Stamp drafts & clause review',
+                                },
+                              ]
+                            : [
+                                {
+                                  key: 'admin_ops' as ShellSection,
+                                  title: 'Admin Business Console',
+                                  sub: 'MRR, RBAC, fraud & support queue',
+                                },
+                                {
+                                  key: 'finance' as ShellSection,
+                                  title: 'Partner Finance Desk',
+                                  sub: 'Guarantee & EMI approvals',
+                                },
+                                {
+                                  key: 'services' as ShellSection,
+                                  title: 'Services Marketplace',
+                                  sub: '11 categories & commissions',
+                                },
+                                {
+                                  key: 'ai_agreements' as ShellSection,
+                                  title: 'AI Copilot & Smart Clauses',
+                                  sub: 'Gemini grounded assistant',
+                                },
+                              ]
+                        ).map((card) => (
+                          <button
+                            key={card.key}
+                            type="button"
+                            onClick={() => setSection(card.key)}
+                            className="text-left p-4 rounded-lg border border-outline bg-surface hover:border-primary/50 transition-colors cursor-pointer group"
+                          >
+                            <p className="font-title text-sm font-semibold text-on-surface group-hover:text-primary flex items-center justify-between gap-2">
+                              <span>{card.title}</span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </p>
+                            <p className="font-body text-xs text-on-surface-muted mt-1">
+                              {card.sub}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  </>
+                )}
+
+                {/* Overview & Properties Section */}
+                {(section === 'overview' || section === 'properties') &&
+                  (isOwnerSide || role === 'ops') && (
+                    <section className="p-6 border-b border-outline">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                          <h2 className="font-headline text-xl font-semibold text-on-surface">
+                            Properties &amp; units
+                          </h2>
+                          <p className="font-body text-sm text-on-surface-muted">
+                            {role === 'landlord' || role === 'property_manager'
+                              ? 'Manage units, publish marketplace listings, and invite tenants via single-use link.'
+                              : 'Properties scoped to your authenticated role.'}
+                          </p>
+                        </div>
+                        {(role === 'landlord' || role === 'property_manager' || role === 'ops') && (
+                          <button
+                            type="button"
+                            onClick={() => setAddPropOpen(true)}
+                            className="h-9 px-3.5 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle cursor-pointer"
+                          >
+                            + Add property
+                          </button>
+                        )}
+                      </div>
+
+                      {properties.length === 0 ? (
+                        <div className="border border-outline rounded-lg bg-surface-subtle p-8 text-center">
+                          <Building2
+                            className="w-8 h-8 text-on-surface-muted mx-auto mb-2"
+                            aria-hidden="true"
+                          />
+                          <p className="font-title text-base font-semibold text-on-surface">
+                            No properties in your scope yet
+                          </p>
+                          <p className="font-body text-sm text-on-surface-muted mt-1 mb-4">
+                            Add your first residential property to list it on the Zero Deposit marketplace or send a tenant invite.
+                          </p>
+                          {(role === 'landlord' || role === 'property_manager') && (
+                            <button
+                              type="button"
+                              onClick={() => setAddPropOpen(true)}
+                              className="h-9 px-4 rounded bg-primary text-on-primary font-label text-xs font-medium hover:bg-primary-deep cursor-pointer"
+                            >
+                              Add property
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {properties.map((prop) => (
+                            <div
+                              key={prop.id}
+                              className="border border-outline rounded-lg p-5 bg-surface flex flex-col justify-between gap-4"
+                            >
+                              <div>
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <h3 className="font-title text-base font-semibold text-on-surface">
+                                      {prop.title}
+                                    </h3>
+                                    <p className="font-body text-xs text-on-surface-muted mt-0.5">
+                                      {prop.address_line}, {prop.locality}{' '}
+                                      <span aria-hidden="true">·</span> {prop.city} {prop.pincode}
+                                    </p>
+                                    {(prop.listing_type || prop.deposit_option) && (
+                                      <p className="font-mono text-[11px] text-primary mt-1">
+                                        {LISTING_TYPE_LABELS[prop.listing_type || 'apartment'] ||
+                                          'Apartment'}{' '}
+                                        <span aria-hidden="true">·</span>{' '}
+                                        {DEPOSIT_OPTION_LABELS[
+                                          prop.deposit_option || 'zero_deposit'
+                                        ] || 'Zero Deposit Guarantee'}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <span className="font-label text-xs text-primary font-medium shrink-0">
+                                    {prop.e_stamp_state}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="divide-y divide-outline border border-outline rounded bg-surface-subtle">
+                                {prop.units.map((unit) => (
+                                  <div
+                                    key={unit.id}
+                                    className="p-3 flex flex-wrap items-center justify-between gap-2"
+                                  >
+                                    <div>
+                                      <p className="font-title text-sm font-semibold text-on-surface">
+                                        {unit.unit_label} <span aria-hidden="true">·</span>{' '}
+                                        {unit.bhk_type}
+                                      </p>
+                                      <p className="font-mono text-xs text-on-surface-muted tabular-nums">
+                                        Rent {formatInr(unit.monthly_rent_inr)}{' '}
+                                        <span aria-hidden="true">·</span> Cover{' '}
+                                        {formatInr(unit.guarantee_limit_inr)}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-label text-xs font-medium text-on-surface-muted capitalize">
+                                        {unit.status}
+                                      </span>
+                                      {(role === 'landlord' ||
+                                        role === 'property_manager' ||
+                                        role === 'ops') && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleGenerateInvite(prop, unit)}
+                                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded bg-primary text-on-primary font-label text-xs font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap"
+                                        >
+                                          <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>Invite tenant</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                {/* Leases Section (All roles) */}
+                {(section === 'overview' || section === 'leases') && (
                   <section className="p-6 border-b border-outline">
                     <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                       <div>
                         <h2 className="font-headline text-xl font-semibold text-on-surface">
-                          Properties &amp; units
+                          Leases &amp; e-Stamped certificates
                         </h2>
                         <p className="font-body text-sm text-on-surface-muted">
-                          {role === 'landlord'
-                            ? 'Add properties and invite incoming tenants via single-use link.'
-                            : 'Properties scoped to your authenticated role.'}
+                          Click any lease row to inspect agreement terms, export PDF certificates, review move-in evidence, or file claims.
                         </p>
                       </div>
-                      {(role === 'landlord' || role === 'ops') && (
-                        <button
-                          type="button"
-                          onClick={() => setAddPropOpen(true)}
-                          className="h-9 px-3.5 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle cursor-pointer"
-                        >
-                          + Add property
-                        </button>
+
+                      {role === 'tenant' && (
+                        <form onSubmit={handleManualInviteOpen} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={manualInviteInput}
+                            onChange={(e) => setManualInviteInput(e.target.value)}
+                            placeholder="Paste invite link or token..."
+                            aria-label="Invite link or token"
+                            className="h-9 px-3 rounded border border-outline bg-surface font-mono text-xs text-on-surface w-52 focus:outline-none focus:border-primary"
+                          />
+                          <button
+                            type="submit"
+                            className="h-9 px-3 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle cursor-pointer whitespace-nowrap"
+                          >
+                            Open invite
+                          </button>
+                        </form>
                       )}
                     </div>
 
-                    {properties.length === 0 ? (
+                    {leases.length === 0 ? (
                       <div className="border border-outline rounded-lg bg-surface-subtle p-8 text-center">
-                        <Building2 className="w-8 h-8 text-on-surface-muted mx-auto mb-2" aria-hidden="true" />
+                        <ShieldCheck
+                          className="w-8 h-8 text-on-surface-muted mx-auto mb-2"
+                          aria-hidden="true"
+                        />
                         <p className="font-title text-base font-semibold text-on-surface">
-                          No properties in your scope yet
+                          No leases found for this account
                         </p>
-                        <p className="font-body text-sm text-on-surface-muted mt-1 mb-4">
-                          Add your first residential unit to generate a zero-deposit tenant invite link.
+                        <p className="font-body text-sm text-on-surface-muted mt-1 max-w-md mx-auto">
+                          {role === 'tenant'
+                            ? 'Apply for a verified home in Search & Apply or paste a landlord invite link above.'
+                            : 'Create a lease invite from any property unit above or approve a tenant application.'}
                         </p>
-                        {role === 'landlord' && (
-                          <button
-                            type="button"
-                            onClick={() => setAddPropOpen(true)}
-                            className="h-9 px-4 rounded bg-primary text-on-primary font-label text-xs font-medium hover:bg-primary-deep cursor-pointer"
-                          >
-                            Add property
-                          </button>
-                        )}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {properties.map((prop) => (
-                          <div key={prop.id} className="border border-outline rounded-lg p-5 bg-surface flex flex-col justify-between gap-4">
-                            <div>
-                              <div className="flex items-start justify-between gap-2">
+                      <div className="border border-outline rounded overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-outline bg-surface-subtle font-label text-xs text-on-surface-muted">
+                              <th className="py-2.5 px-4 font-medium">Certificate</th>
+                              <th className="py-2.5 px-4 font-medium">Property</th>
+                              <th className="py-2.5 px-4 font-medium">Monthly Rent</th>
+                              <th className="py-2.5 px-4 font-medium">Guarantee Limit</th>
+                              <th className="py-2.5 px-4 font-medium">Status</th>
+                              <th className="py-2.5 px-4 font-medium text-right">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-outline font-mono text-[13px] tabular-nums">
+                            {leases.map((lease) => (
+                              <tr
+                                key={lease.id}
+                                onClick={() => openLeaseRecord(lease.id)}
+                                className="hover:bg-surface-subtle/60 transition-colors cursor-pointer"
+                              >
+                                <td className="py-3 px-4 font-semibold text-on-surface">
+                                  #{lease.certificate_no}
+                                </td>
+                                <td className="py-3 px-4 font-body text-on-surface">
+                                  {lease.property_title}{' '}
+                                  <span className="text-on-surface-muted">({lease.unit_label})</span>
+                                </td>
+                                <td className="py-3 px-4 text-on-surface">
+                                  {formatInr(lease.monthly_rent_inr)}
+                                </td>
+                                <td className="py-3 px-4 text-primary font-semibold">
+                                  {formatInr(lease.guarantee_limit_inr)}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <span
+                                    className={`px-2 py-0.5 rounded font-label text-xs font-medium capitalize ${
+                                      lease.status === 'active'
+                                        ? 'bg-success-container text-on-success-container'
+                                        : 'bg-primary-soft text-primary'
+                                    }`}
+                                  >
+                                    {lease.status}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  <span className="inline-flex items-center gap-1 font-label text-xs font-medium text-primary">
+                                    <span>Inspect &amp; PDF</span>
+                                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Consents Section (Tenant & Ops) */}
+                {(section === 'consents' || (section === 'overview' && role === 'tenant')) && (
+                  <section className="p-6 border-b border-outline">
+                    <div className="flex items-center justify-between mb-4">
+                      <h2 className="font-headline text-xl font-semibold text-on-surface">
+                        DPDP Act 2023 consents
+                      </h2>
+                      <span className="font-mono text-xs text-on-surface-muted tabular-nums">
+                        {consents.length} record{consents.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    {consents.length === 0 ? (
+                      <div className="border border-outline rounded bg-surface-subtle p-5 text-sm text-on-surface-muted">
+                        No DPDP consent records yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-outline border border-outline rounded">
+                        {consents.map((c) => {
+                          const isActive = c.granted === 1 && !c.revoked_at;
+                          return (
+                            <div
+                              key={c.id}
+                              className="p-4 flex flex-wrap items-center justify-between gap-3"
+                            >
+                              <div className="flex items-start gap-3">
+                                <CheckCircle2
+                                  className={`w-4 h-4 mt-0.5 shrink-0 ${
+                                    isActive ? 'text-success' : 'text-on-surface-muted'
+                                  }`}
+                                  aria-hidden="true"
+                                />
                                 <div>
-                                  <h3 className="font-title text-base font-semibold text-on-surface">
-                                    {prop.title}
-                                  </h3>
-                                  <p className="font-body text-xs text-on-surface-muted mt-0.5">
-                                    {prop.address_line}, {prop.locality} <span aria-hidden="true">·</span> {prop.city} {prop.pincode}
+                                  <p className="font-title text-sm font-semibold text-on-surface">
+                                    {c.purpose}
+                                  </p>
+                                  <p className="font-mono text-xs text-on-surface-muted mt-0.5">
+                                    {c.dpdp_version} <span aria-hidden="true">·</span>{' '}
+                                    {isActive ? `Granted ${c.granted_at}` : `Revoked ${c.revoked_at}`}
                                   </p>
                                 </div>
-                                <span className="font-label text-xs text-primary font-medium shrink-0">
-                                  {prop.e_stamp_state}
-                                </span>
                               </div>
+                              <span
+                                className={`px-2 py-0.5 rounded font-label text-xs font-medium ${
+                                  isActive
+                                    ? 'bg-success-container text-on-success-container'
+                                    : 'bg-surface-subtle border border-outline text-on-surface-muted'
+                                }`}
+                              >
+                                {isActive ? 'Granted' : 'Revoked'}
+                              </span>
                             </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                )}
 
-                            <div className="divide-y divide-outline border border-outline rounded bg-surface-subtle">
-                              {prop.units.map((unit) => (
-                                <div key={unit.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
-                                  <div>
-                                    <p className="font-title text-sm font-semibold text-on-surface">
-                                      {unit.unit_label} <span aria-hidden="true">·</span> {unit.bhk_type}
-                                    </p>
-                                    <p className="font-mono text-xs text-on-surface-muted tabular-nums">
-                                      Rent {formatInr(unit.monthly_rent_inr)} <span aria-hidden="true">·</span> Cover {formatInr(unit.guarantee_limit_inr)}
-                                    </p>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-label text-xs font-medium text-on-surface-muted capitalize">
-                                      {unit.status}
-                                    </span>
-                                    {(role === 'landlord' || role === 'ops') && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleGenerateInvite(prop, unit)}
-                                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded bg-primary text-on-primary font-label text-xs font-medium hover:bg-primary-deep transition-colors cursor-pointer whitespace-nowrap"
-                                      >
-                                        <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                        <span>Invite tenant</span>
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
+                {/* Ops Audit Log & Outbox Events */}
+                {(section === 'ops_audit' || (section === 'overview' && role === 'ops')) && (
+                  <section className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <h2 className="font-headline text-lg font-semibold text-on-surface">
+                          Immutable audit log
+                        </h2>
+                        <span className="font-mono text-xs text-on-surface-muted tabular-nums">
+                          {auditLogs.length} entries
+                        </span>
+                      </div>
+                      <div className="border border-outline rounded overflow-x-auto max-h-96 overflow-y-auto">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="border-b border-outline bg-surface-subtle font-label text-xs text-on-surface-muted">
+                              <th className="py-2 px-3">Action</th>
+                              <th className="py-2 px-3">Table</th>
+                              <th className="py-2 px-3">Role</th>
+                              <th className="py-2 px-3">Record</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-outline font-mono text-xs tabular-nums">
+                            {auditLogs.map((a) => (
+                              <tr key={a.id}>
+                                <td className="py-2 px-3 font-semibold text-primary">{a.action}</td>
+                                <td className="py-2 px-3 text-on-surface">{a.table_name}</td>
+                                <td className="py-2 px-3 text-on-surface-muted">{a.actor_role}</td>
+                                <td className="py-2 px-3 text-on-surface-muted truncate max-w-[140px]">
+                                  {a.record_id}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <h2 className="font-headline text-lg font-semibold text-on-surface">
+                          Transactional outbox events
+                        </h2>
+                        <span className="font-mono text-xs text-on-surface-muted tabular-nums">
+                          {outboxEvents.length} events
+                        </span>
+                      </div>
+                      <div className="border border-outline rounded divide-y divide-outline max-h-96 overflow-y-auto">
+                        {outboxEvents.map((ev) => (
+                          <div key={ev.id} className="p-3 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-semibold text-on-surface truncate">
+                                {ev.event_type}
+                              </p>
+                              <p className="font-mono text-[11px] text-on-surface-muted truncate">
+                                {ev.aggregate_type}:{ev.aggregate_id}
+                              </p>
                             </div>
+                            <span className="px-2 py-0.5 rounded bg-surface-subtle border border-outline font-mono text-[11px] text-on-surface-muted shrink-0">
+                              {ev.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Actor's Own Recent Activity (non-ops overview) */}
+                {role !== 'ops' && section === 'overview' && (
+                  <section className="p-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="font-headline text-lg font-semibold text-on-surface flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-primary" aria-hidden="true" />
+                        <span>Recent activity log</span>
+                      </h2>
+                      <span className="font-mono text-xs text-on-surface-muted tabular-nums">
+                        Scoped to your account
+                      </span>
+                    </div>
+                    {auditLogs.length === 0 ? (
+                      <p className="font-body text-sm text-on-surface-muted">
+                        Mutations you perform (passports, applications, rent payments, invites, consents, claims) are recorded here automatically.
+                      </p>
+                    ) : (
+                      <div className="border border-outline rounded divide-y divide-outline">
+                        {auditLogs.slice(0, 5).map((log) => (
+                          <div
+                            key={log.id}
+                            className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                          >
+                            <span className="text-on-surface">
+                              <strong className="text-primary">{log.action}</strong> on{' '}
+                              {log.table_name} ({log.record_id})
+                            </span>
+                            <span className="text-on-surface-muted">{log.created_at}</span>
                           </div>
                         ))}
                       </div>
                     )}
                   </section>
                 )}
-
-              {/* Leases Section (All roles) */}
-              {(section === 'overview' || section === 'leases') && (
-                <section className="p-6 border-b border-outline">
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <div>
-                      <h2 className="font-headline text-xl font-semibold text-on-surface">
-                        Leases &amp; guarantees
-                      </h2>
-                      <p className="font-body text-sm text-on-surface-muted">
-                        Click any lease row to inspect agreement status, photo checklist, ledger, and claims.
-                      </p>
-                    </div>
-
-                    {role === 'tenant' && (
-                      <form onSubmit={handleManualInviteOpen} className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={manualInviteInput}
-                          onChange={(e) => setManualInviteInput(e.target.value)}
-                          placeholder="Paste invite link or token..."
-                          aria-label="Invite link or token"
-                          className="h-9 px-3 rounded border border-outline bg-surface font-mono text-xs text-on-surface w-52 focus:outline-none focus:border-primary"
-                        />
-                        <button
-                          type="submit"
-                          className="h-9 px-3 rounded border border-outline bg-surface font-label text-xs font-medium text-on-surface hover:bg-surface-subtle cursor-pointer whitespace-nowrap"
-                        >
-                          Open invite
-                        </button>
-                      </form>
-                    )}
-                  </div>
-
-                  {leases.length === 0 ? (
-                    <div className="border border-outline rounded-lg bg-surface-subtle p-8 text-center">
-                      <ShieldCheck className="w-8 h-8 text-on-surface-muted mx-auto mb-2" aria-hidden="true" />
-                      <p className="font-title text-base font-semibold text-on-surface">
-                        No leases found for this account
-                      </p>
-                      <p className="font-body text-sm text-on-surface-muted mt-1 max-w-md mx-auto">
-                        {role === 'tenant'
-                          ? 'Ask your landlord for a Zero Deposit invite link and paste it above to activate a deposit-free guarantee.'
-                          : 'Create a lease invite from any property unit above to onboard a tenant.'}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="border border-outline rounded overflow-x-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-outline bg-surface-subtle font-label text-xs text-on-surface-muted">
-                            <th className="py-2.5 px-4 font-medium">Certificate</th>
-                            <th className="py-2.5 px-4 font-medium">Property</th>
-                            <th className="py-2.5 px-4 font-medium">Monthly Rent</th>
-                            <th className="py-2.5 px-4 font-medium">Guarantee Limit</th>
-                            <th className="py-2.5 px-4 font-medium">Status</th>
-                            <th className="py-2.5 px-4 font-medium text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-outline font-mono text-[13px] tabular-nums">
-                          {leases.map((lease) => (
-                            <tr
-                              key={lease.id}
-                              onClick={() => openLeaseRecord(lease.id)}
-                              className="hover:bg-surface-subtle/60 transition-colors cursor-pointer"
-                            >
-                              <td className="py-3 px-4 font-semibold text-on-surface">
-                                #{lease.certificate_no}
-                              </td>
-                              <td className="py-3 px-4 font-body text-on-surface">
-                                {lease.property_title} <span className="text-on-surface-muted">({lease.unit_label})</span>
-                              </td>
-                              <td className="py-3 px-4 text-on-surface">{formatInr(lease.monthly_rent_inr)}</td>
-                              <td className="py-3 px-4 text-primary font-semibold">{formatInr(lease.guarantee_limit_inr)}</td>
-                              <td className="py-3 px-4">
-                                <span
-                                  className={`px-2 py-0.5 rounded font-label text-xs font-medium capitalize ${
-                                    lease.status === 'active'
-                                      ? 'bg-success-container text-on-success-container'
-                                      : 'bg-primary-soft text-primary'
-                                  }`}
-                                >
-                                  {lease.status}
-                                </span>
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <span className="inline-flex items-center gap-1 font-label text-xs font-medium text-primary">
-                                  <span>Inspect</span>
-                                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* Consents Section (Tenant & Ops) */}
-              {(section === 'consents' || (section === 'overview' && role === 'tenant')) && (
-                <section className="p-6 border-b border-outline">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-headline text-xl font-semibold text-on-surface">
-                      DPDP Act 2023 consents
-                    </h2>
-                    <span className="font-mono text-xs text-on-surface-muted tabular-nums">
-                      {consents.length} record{consents.length === 1 ? '' : 's'}
-                    </span>
-                  </div>
-                  {consents.length === 0 ? (
-                    <div className="border border-outline rounded bg-surface-subtle p-5 text-sm text-on-surface-muted">
-                      No DPDP consent records yet.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-outline border border-outline rounded">
-                      {consents.map((c) => {
-                        const isActive = c.granted === 1 && !c.revoked_at;
-                        return (
-                          <div key={c.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-start gap-3">
-                              <CheckCircle2
-                                className={`w-4 h-4 mt-0.5 shrink-0 ${
-                                  isActive ? 'text-success' : 'text-on-surface-muted'
-                                }`}
-                                aria-hidden="true"
-                              />
-                              <div>
-                                <p className="font-title text-sm font-semibold text-on-surface">{c.purpose}</p>
-                                <p className="font-mono text-xs text-on-surface-muted mt-0.5">
-                                  {c.dpdp_version} <span aria-hidden="true">·</span>{' '}
-                                  {isActive ? `Granted ${c.granted_at}` : `Revoked ${c.revoked_at}`}
-                                </p>
-                              </div>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded font-label text-xs font-medium ${
-                                isActive
-                                  ? 'bg-success-container text-on-success-container'
-                                  : 'bg-surface-subtle border border-outline text-on-surface-muted'
-                              }`}
-                            >
-                              {isActive ? 'Granted' : 'Revoked'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              )}
-
-              {/* Ops Audit Log & Outbox Events */}
-              {(section === 'ops_audit' || (section === 'overview' && role === 'ops')) && (
-                <section className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <h2 className="font-headline text-lg font-semibold text-on-surface">
-                        Immutable audit log
-                      </h2>
-                      <span className="font-mono text-xs text-on-surface-muted tabular-nums">
-                        {auditLogs.length} entries
-                      </span>
-                    </div>
-                    <div className="border border-outline rounded overflow-x-auto max-h-96 overflow-y-auto">
-                      <table className="w-full text-left border-collapse">
-                        <thead>
-                          <tr className="border-b border-outline bg-surface-subtle font-label text-xs text-on-surface-muted">
-                            <th className="py-2 px-3">Action</th>
-                            <th className="py-2 px-3">Table</th>
-                            <th className="py-2 px-3">Role</th>
-                            <th className="py-2 px-3">Record</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-outline font-mono text-xs tabular-nums">
-                          {auditLogs.map((a) => (
-                            <tr key={a.id}>
-                              <td className="py-2 px-3 font-semibold text-primary">{a.action}</td>
-                              <td className="py-2 px-3 text-on-surface">{a.table_name}</td>
-                              <td className="py-2 px-3 text-on-surface-muted">{a.actor_role}</td>
-                              <td className="py-2 px-3 text-on-surface-muted truncate max-w-[140px]">
-                                {a.record_id}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <h2 className="font-headline text-lg font-semibold text-on-surface">
-                        Transactional outbox events
-                      </h2>
-                      <span className="font-mono text-xs text-on-surface-muted tabular-nums">
-                        {outboxEvents.length} events
-                      </span>
-                    </div>
-                    <div className="border border-outline rounded divide-y divide-outline max-h-96 overflow-y-auto">
-                      {outboxEvents.map((ev) => (
-                        <div key={ev.id} className="p-3 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-mono text-xs font-semibold text-on-surface truncate">
-                              {ev.event_type}
-                            </p>
-                            <p className="font-mono text-[11px] text-on-surface-muted truncate">
-                              {ev.aggregate_type}:{ev.aggregate_id}
-                            </p>
-                          </div>
-                          <span className="px-2 py-0.5 rounded bg-surface-subtle border border-outline font-mono text-[11px] text-on-surface-muted shrink-0">
-                            {ev.status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* Actor's Own Recent Activity (non-ops) */}
-              {role !== 'ops' && section === 'overview' && (
-                <section className="p-6">
-                  <div className="flex items-center justify-between mb-3">
-                    <h2 className="font-headline text-lg font-semibold text-on-surface flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-primary" aria-hidden="true" />
-                      <span>Recent activity log</span>
-                    </h2>
-                    <span className="font-mono text-xs text-on-surface-muted tabular-nums">
-                      Scoped to your account
-                    </span>
-                  </div>
-                  {auditLogs.length === 0 ? (
-                    <p className="font-body text-sm text-on-surface-muted">
-                      Mutations you perform (properties, invites, consents, claims) are recorded here automatically.
-                    </p>
-                  ) : (
-                    <div className="border border-outline rounded divide-y divide-outline">
-                      {auditLogs.slice(0, 5).map((log) => (
-                        <div key={log.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                          <span className="text-on-surface">
-                            <strong className="text-primary">{log.action}</strong> on {log.table_name} ({log.record_id})
-                          </span>
-                          <span className="text-on-surface-muted">{log.created_at}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-            </motion.div>
+              </motion.div>
             </AnimatePresence>
           )}
         </div>
@@ -1164,7 +1539,7 @@ export function AppShell({
         token={session.token}
         onClose={() => setAddPropOpen(false)}
         onCreated={() => {
-          showToast('Property and unit created with audit log.');
+          showToast('Property and unit created with marketplace & audit log.');
           loadWorkspaceData();
         }}
       />
@@ -1181,8 +1556,8 @@ export function AppShell({
       <AppDrawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Workspace App Drawer"
-        subtitle={`${session.profile?.full_name || 'Member'} · ${role}`}
+        title="Zero Deposit Workspace Drawer"
+        subtitle={`${session.profile?.full_name || 'Member'} · ${formatRoleLabel(role)}`}
         items={drawerNavItems}
         secondaryItems={drawerSecondaryItems}
         footer={
@@ -1198,6 +1573,7 @@ export function AppShell({
                     type="button"
                     onClick={() => {
                       void switchRole(r);
+                      setSection('overview');
                       setDrawerOpen(false);
                     }}
                     className={`px-2.5 py-1 rounded font-label text-xs font-medium capitalize cursor-pointer transition-colors ${
@@ -1206,14 +1582,14 @@ export function AppShell({
                         : 'bg-surface border border-outline text-on-surface hover:bg-surface-subtle'
                     }`}
                   >
-                    {r}
+                    {formatRoleLabel(r)}
                   </button>
                 ))}
               </div>
             </div>
           ) : (
             <p className="font-mono text-[11px] text-on-surface-muted">
-              Session scoped via Clerk → Supabase RLS JWT
+              Session scoped via HS256 RLS JWT
             </p>
           )
         }
