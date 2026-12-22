@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Bot,
@@ -61,6 +61,7 @@ export function AiAssistantPanel({
   );
   const [prompt, setPrompt] = useState('');
   const [asking, setAsking] = useState(false);
+  const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>([
     {
       id: 'welcome',
@@ -68,6 +69,17 @@ export function AiAssistantPanel({
       text: `Ask anything about your ${role} workspace—leases, rent payments, deposit guarantee eligibility, maintenance tickets, or Indian rental agreement clauses. Responses are grounded directly in your live Zero Deposit records.`,
     },
   ]);
+
+  useEffect(() => {
+    fetch('/api/health')
+      .then((res) => res.json())
+      .then((data) => {
+        setGeminiConfigured(Boolean(data?.geminiConfigured));
+      })
+      .catch(() => {
+        setGeminiConfigured(false);
+      });
+  }, []);
 
   // Smart Agreement Builder State
   const [city, setCity] = useState(defaultCity);
@@ -83,6 +95,22 @@ export function AiAssistantPanel({
   const [buildingDraft, setBuildingDraft] = useState(false);
   const [draftResult, setDraftResult] = useState<SmartAgreementResult | null>(null);
 
+  const runWorkspaceBrief = async (textToAsk?: string) => {
+    const res = await apiRequest<{
+      reply: string;
+      model: string;
+      mode: 'rental_assistant' | 'smart_agreement';
+    }>('/api/ai/workspace-brief', {
+      method: 'POST',
+      token,
+      body: {
+        mode: assistantMode,
+        prompt: textToAsk || 'Summarize active leases, payments, and maintenance status.',
+      },
+    });
+    return res;
+  };
+
   const sendAiQuery = async (textToAsk: string) => {
     const clean = textToAsk.trim();
     if (clean.length < 3 || asking) return;
@@ -93,11 +121,13 @@ export function AiAssistantPanel({
     setPrompt('');
     setAsking(true);
     try {
+      const endpoint =
+        geminiConfigured === false ? '/api/ai/workspace-brief' : '/api/ai/assistant';
       const res = await apiRequest<{
         reply: string;
         model: string;
         mode: 'rental_assistant' | 'smart_agreement';
-      }>('/api/ai/assistant', {
+      }>(endpoint, {
         method: 'POST',
         token,
         body: {
@@ -116,21 +146,35 @@ export function AiAssistantPanel({
       ]);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'GEMINI_NOT_CONFIGURED') {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `n-${Date.now()}`,
-            sender: 'notice',
-            text: 'Live AI chat is awaiting GEMINI_API_KEY configuration in AI Studio Settings > Secrets. You can still generate structured Smart Agreement drafts and clause risk analyses on the right.',
-          },
-        ]);
+        try {
+          const brief = await runWorkspaceBrief(clean);
+          setGeminiConfigured(false);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-${Date.now()}`,
+              sender: 'assistant',
+              text: brief.reply,
+              model: brief.model,
+            },
+          ]);
+        } catch {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `err-${Date.now()}`,
+              sender: 'notice',
+              text: 'Unable to generate workspace summary right now.',
+            },
+          ]);
+        }
       } else {
         setMessages((prev) => [
           ...prev,
           {
             id: `err-${Date.now()}`,
             sender: 'notice',
-            text: err instanceof Error ? err.message : 'Unable to reach AI assistant.',
+            text: err instanceof Error ? err.message : 'Unable to reach rental assistant.',
           },
         ]);
       }

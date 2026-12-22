@@ -28,6 +28,7 @@ function AppRoutes() {
   const [leases, setLeases] = useState<LeaseRecord[]>(SAMPLE_LEASES);
   const [activeLeaseId, setActiveLeaseId] = useState<string>(SAMPLE_LEASES[0].id);
   const [inviteTitle, setInviteTitle] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [isSsoCallback, setIsSsoCallback] = useState<boolean>(
     () => typeof window !== 'undefined' && window.location.pathname === '/sso-callback'
@@ -49,6 +50,7 @@ function AppRoutes() {
     if (session && (route === 'signin' || isSsoCallback)) {
       setIsSsoCallback(false);
       setInviteTitle(null);
+      setAuthError(null);
       setRoute('workspace');
     }
   }, [session, route, isSsoCallback]);
@@ -98,6 +100,7 @@ function AppRoutes() {
   const handleOpenAuth = () => {
     setPreselectedUnitId(null);
     setWorkspaceSection('overview');
+    setAuthError(null);
     if (session) {
       setRoute('workspace');
     } else {
@@ -109,6 +112,7 @@ function AppRoutes() {
   const handleOpenEligibility = () => {
     setPreselectedUnitId(null);
     setWorkspaceSection('eligibility');
+    setAuthError(null);
     if (session) {
       setRoute('workspace');
     } else {
@@ -121,6 +125,7 @@ function AppRoutes() {
   const handleQuickApplyUnit = (unitId: string) => {
     setPreselectedUnitId(unitId);
     setWorkspaceSection('search_apps');
+    setAuthError(null);
     if (session) {
       setRoute('workspace');
     } else {
@@ -137,6 +142,7 @@ function AppRoutes() {
     const timer = window.setTimeout(() => {
       setCompletingSsoExchange(false);
       setIsSsoCallback(false);
+      setAuthError('Google Sign-In session took too long to verify. Please try again.');
       setRoute('signin');
     }, 8000);
     return () => window.clearTimeout(timer);
@@ -152,17 +158,19 @@ function AppRoutes() {
           if (session) {
             setCompletingSsoExchange(false);
             setIsSsoCallback(false);
+            setAuthError(null);
             setRoute('workspace');
           } else {
             setCompletingSsoExchange(true);
           }
         }}
-        onBackToSignIn={() => {
+        onBackToSignIn={(reason) => {
           setCompletingSsoExchange(false);
           setIsSsoCallback(false);
           if (typeof window !== 'undefined') {
             window.history.replaceState({}, '', '/');
           }
+          setAuthError(reason || null);
           setRoute('signin');
         }}
       />
@@ -219,8 +227,10 @@ function AppRoutes() {
           >
             <AuthSignInView
               inviteBannerTitle={inviteTitle}
+              initialError={authError}
               onSuccess={() => {
                 setInviteTitle(null);
+                setAuthError(null);
                 setRoute('workspace');
               }}
               onBackToLanding={handleBackToLanding}

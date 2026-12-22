@@ -1158,14 +1158,14 @@ export function LandingPage({
 
             <div className="lg:col-span-5 bg-surface text-on-surface rounded-lg border border-outline p-5 shadow-sm">
               <div className="flex items-center justify-between border-b border-outline pb-3 mb-3">
-                <span className="font-title text-base font-semibold">Live Demo Accounts</span>
-                <span className="font-mono text-xs text-primary">RLS Isolated</span>
+                <span className="font-title text-base font-semibold">5 Role Workspaces Included</span>
+                <span className="font-mono text-xs text-primary">RLS Enforced</span>
               </div>
               <div className="space-y-2 font-body text-xs text-on-surface-muted">
-                <p><strong className="text-on-surface">Tenant:</strong> Rohan Kulkarni (Passport + Rent + Splits)</p>
-                <p><strong className="text-on-surface">Landlord:</strong> Vikram Mehta (Properties + Screening + Yield)</p>
-                <p><strong className="text-on-surface">Property Manager:</strong> Kabir Sharma (Digital Passports + Repairs)</p>
-                <p><strong className="text-on-surface">Ops Admin:</strong> Meera Nair (Compliance + Fraud + Commissions)</p>
+                <p><strong className="text-on-surface">Tenant:</strong> Rental Passport, Rent &amp; Splits, Settlements &amp; Care</p>
+                <p><strong className="text-on-surface">Landlord:</strong> Properties, Screening, Rent Ledger &amp; Yield Intelligence</p>
+                <p><strong className="text-on-surface">Property Manager &amp; Broker:</strong> Digital Passports, Inspections &amp; Renewals</p>
+                <p><strong className="text-on-surface">Ops Admin:</strong> Compliance Ledger, Fraud Alerts &amp; Support Queue</p>
               </div>
             </div>
           </section>

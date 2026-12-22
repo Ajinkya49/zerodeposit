@@ -3,12 +3,14 @@ import { apiRequest, AppRole, AuthSession } from '../lib/apiClient';
 
 interface AuthContextValue {
   session: AuthSession | null;
+  isSigningOut: boolean;
   pendingInviteToken: string | null;
   setPendingInviteToken: (token: string | null) => void;
   signInWithGoogle: (params: { email: string; fullName?: string; role?: AppRole }) => Promise<AuthSession>;
   exchangeClerkSession: (clerkToken: string) => Promise<AuthSession>;
   registerClerkSignOut: (fn: (() => Promise<void>) | null) => void;
   switchRole: (role: AppRole) => Promise<void>;
+  switchWorkspaceRole: (role: AppRole) => Promise<void>;
   signOut: () => void;
 }
 
@@ -27,10 +29,12 @@ function extractInitialInviteToken(): string | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Bearer JWT held strictly in React memory (never persisted in localStorage/sessionStorage)
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const [pendingInviteToken, setPendingInviteToken] = useState<string | null>(() =>
     extractInitialInviteToken()
   );
   const clerkSignOutRef = useRef<(() => Promise<void>) | null>(null);
+  const inFlightExchangeRef = useRef<Promise<AuthSession> | null>(null);
 
   const registerClerkSignOut = useCallback((fn: (() => Promise<void>) | null) => {
     clerkSignOutRef.current = fn;
@@ -42,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         method: 'POST',
         body: params,
       });
+      setIsSigningOut(false);
       setSession(res);
       return res;
     },
@@ -49,13 +54,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const exchangeClerkSession = useCallback(async (clerkToken: string) => {
-    const res = await apiRequest<AuthSession>('/api/auth/clerk-exchange', {
+    if (inFlightExchangeRef.current) {
+      return inFlightExchangeRef.current;
+    }
+    const promise = apiRequest<AuthSession>('/api/auth/clerk-exchange', {
       method: 'POST',
       token: clerkToken,
       body: { clerkToken },
-    });
-    setSession(res);
-    return res;
+    })
+      .then((res) => {
+        setIsSigningOut(false);
+        setSession(res);
+        return res;
+      })
+      .finally(() => {
+        inFlightExchangeRef.current = null;
+      });
+    inFlightExchangeRef.current = promise;
+    return promise;
   }, []);
 
   const switchRole = useCallback(
@@ -71,12 +87,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session]
   );
 
-  const signOut = useCallback(() => {
-    setSession(null);
-    if (clerkSignOutRef.current) {
-      clerkSignOutRef.current().catch(() => {
-        // Ignore Clerk sign-out errors if session already expired
+  const switchWorkspaceRole = useCallback(
+    async (role: AppRole) => {
+      if (!session) return;
+      const endpoint = session.user.auth_provider.startsWith('clerk_')
+        ? '/api/auth/workspace-role'
+        : '/api/auth/switch-role';
+      const res = await apiRequest<AuthSession>(endpoint, {
+        method: 'POST',
+        token: session.token,
+        body: { role },
       });
+      setSession(res);
+    },
+    [session]
+  );
+
+  const signOut = useCallback(() => {
+    setIsSigningOut(true);
+    setSession(null);
+    const fn = clerkSignOutRef.current;
+    if (fn) {
+      fn()
+        .catch(() => {
+          // Ignore Clerk sign-out errors if session already expired
+        })
+        .finally(() => {
+          setIsSigningOut(false);
+        });
+    } else {
+      setIsSigningOut(false);
     }
   }, []);
 
@@ -84,12 +124,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         session,
+        isSigningOut,
         pendingInviteToken,
         setPendingInviteToken,
         signInWithGoogle,
         exchangeClerkSession,
         registerClerkSignOut,
         switchRole,
+        switchWorkspaceRole,
         signOut,
       }}
     >

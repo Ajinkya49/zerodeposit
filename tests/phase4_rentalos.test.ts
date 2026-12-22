@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
 import express from 'express';
+import { mintSupabaseJwt } from '../server/auth/jwtBridge.ts';
 import { createApiRouter } from '../server/app.ts';
-import { createDatabase } from '../server/db/database.ts';
+import { createDatabase, seedStarterWorkspaceForUser } from '../server/db/database.ts';
 
 async function startTestServer() {
   const db = createDatabase(':memory:');
@@ -295,6 +296,106 @@ test('RentalOS Phase 4: Finance applications, Home Services commissions, Digital
     } finally {
       if (prevKey !== undefined) process.env.GEMINI_API_KEY = prevKey;
     }
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Starter workspace seeding, Clerk multi-role workspace switching RBAC, and grounded AI workspace brief', async () => {
+  const srv = await startTestServer();
+  try {
+    // 1. Insert a Clerk-verified user and invoke idempotent starter workspace seeding twice
+    const clerkAppUserId = 'usr-clerk-tester';
+    srv.db
+      .prepare(
+        `INSERT INTO users (id, clerk_user_id, email, auth_provider) VALUES (?, 'user_clerk_real_01', 'tester@gmail.com', 'clerk_email_otp')`
+      )
+      .run(clerkAppUserId);
+    srv.db
+      .prepare(
+        `INSERT INTO profiles (id, user_id, full_name, city, kyc_status) VALUES ('prf-clerk-tester', ?, 'Tester User', 'Bengaluru', 'verified')`
+      )
+      .run(clerkAppUserId);
+    srv.db
+      .prepare(`INSERT INTO roles (id, user_id, role) VALUES ('rol-clerk-tester', ?, 'tenant')`)
+      .run(clerkAppUserId);
+
+    seedStarterWorkspaceForUser(srv.db, clerkAppUserId, 'Tester User');
+    seedStarterWorkspaceForUser(srv.db, clerkAppUserId, 'Tester User');
+
+    const clerkTenantJwt = mintSupabaseJwt({
+      clerkUserId: 'user_clerk_real_01',
+      appUserId: clerkAppUserId,
+      appRole: 'tenant',
+      appRoles: ['tenant'],
+      email: 'tester@gmail.com',
+      authProvider: 'clerk_email_otp',
+    });
+
+    // Tenant view sees starter residence & active lease, NOT the landlord-owned starter portfolio
+    const tenantProps = await jsonFetch(srv.baseUrl, '/api/properties', { token: clerkTenantJwt });
+    assert.equal(tenantProps.status, 200);
+    assert.equal(tenantProps.data.properties.length, 1);
+    assert.equal(tenantProps.data.properties[0].landlord_id, 'usr-landlord-vikram');
+
+    const tenantSplits = await jsonFetch(srv.baseUrl, '/api/roommates/splits', {
+      token: clerkTenantJwt,
+    });
+    assert.equal(tenantSplits.status, 200);
+    assert.equal(tenantSplits.data.splits.length, 1);
+
+    // 2. Grounded workspace brief works deterministically without GEMINI_API_KEY
+    const briefRes = await jsonFetch(srv.baseUrl, '/api/ai/workspace-brief', {
+      method: 'POST',
+      token: clerkTenantJwt,
+      body: { mode: 'rental_assistant', prompt: 'Summarize my leases' },
+    });
+    assert.equal(briefRes.status, 200);
+    assert.match(briefRes.data.reply, /Grounded Workspace Brief \(TENANT\)/);
+    assert.match(briefRes.data.reply, /Koramangala 4th Block Residence/);
+
+    // 3. Clerk user can switch to Landlord, Property Manager, and Ops Admin workspaces via /api/auth/workspace-role
+    const toLandlord = await jsonFetch(srv.baseUrl, '/api/auth/workspace-role', {
+      method: 'POST',
+      token: clerkTenantJwt,
+      body: { role: 'landlord' },
+    });
+    assert.equal(toLandlord.status, 200);
+    assert.equal(toLandlord.data.activeRole, 'landlord');
+
+    const landlordProps = await jsonFetch(srv.baseUrl, '/api/properties', {
+      token: toLandlord.data.token,
+    });
+    assert.equal(landlordProps.status, 200);
+    assert.equal(landlordProps.data.properties.length, 1);
+    assert.equal(landlordProps.data.properties[0].landlord_id, clerkAppUserId);
+
+    const toOps = await jsonFetch(srv.baseUrl, '/api/auth/workspace-role', {
+      method: 'POST',
+      token: toLandlord.data.token,
+      body: { role: 'ops' },
+    });
+    assert.equal(toOps.status, 200);
+    assert.equal(toOps.data.activeRole, 'ops');
+
+    const adminRes = await jsonFetch(srv.baseUrl, '/api/admin/overview', {
+      token: toOps.data.token,
+    });
+    assert.equal(adminRes.status, 200);
+
+    // 4. Non-Clerk sessions CANNOT use /api/auth/workspace-role to escalate privileges
+    const nonClerk = await jsonFetch(srv.baseUrl, '/api/auth/google', {
+      method: 'POST',
+      body: { email: 'nonclerk@example.in', role: 'tenant' },
+    });
+    assert.equal(nonClerk.status, 200);
+    const blockedWorkspaceSwitch = await jsonFetch(srv.baseUrl, '/api/auth/workspace-role', {
+      method: 'POST',
+      token: nonClerk.data.token,
+      body: { role: 'ops' },
+    });
+    assert.equal(blockedWorkspaceSwitch.status, 403);
+    assert.equal(blockedWorkspaceSwitch.data.code, 'RLS_FORBIDDEN');
   } finally {
     await srv.close();
   }

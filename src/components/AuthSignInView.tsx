@@ -1,46 +1,28 @@
-import { FormEvent, useState } from 'react';
-import { ArrowLeft, Info, Mail } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Info } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
-import { ClerkContinueWithGoogleButton } from './ClerkGoogleAuth';
+import { ClerkContinueWithGoogleButton, ClerkEmailOtpForm } from './ClerkGoogleAuth';
 
 interface AuthSignInViewProps {
   onSuccess: () => void;
   onBackToLanding: () => void;
   inviteBannerTitle?: string | null;
+  initialError?: string | null;
 }
 
 export function AuthSignInView({
   onSuccess,
   onBackToLanding,
   inviteBannerTitle,
+  initialError,
 }: AuthSignInViewProps) {
-  const { signInWithGoogle } = useAuth();
+  const [error, setError] = useState<string | null>(initialError ?? null);
 
-  const [emailInput, setEmailInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleEmailContinue = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanEmail = emailInput.trim();
-    if (!cleanEmail) {
-      setError('Please enter your email address to continue.');
-      return;
+  useEffect(() => {
+    if (initialError) {
+      setError(initialError);
     }
-    setError(null);
-    setLoading(true);
-    try {
-      await signInWithGoogle({
-        email: cleanEmail,
-      });
-      onSuccess();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in with email.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [initialError]);
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col">
@@ -56,7 +38,7 @@ export function AuthSignInView({
           </button>
           <BrandLogo variant="lockup" size="sm" />
           <span className="font-mono text-xs text-on-surface-muted hidden sm:inline whitespace-nowrap">
-            Google &amp; Email Auth
+            Google &amp; Email OTP
           </span>
         </div>
       </header>
@@ -80,7 +62,7 @@ export function AuthSignInView({
             Sign in to Zero Deposit
           </h1>
           <p className="font-body text-sm text-on-surface-muted mt-1 mb-6">
-            Enter your email address or continue with Google to access your workspace.
+            Continue with Google or verify your email address with a one-time code.
           </p>
 
           {error && (
@@ -94,9 +76,11 @@ export function AuthSignInView({
 
           <div className="space-y-4">
             <ClerkContinueWithGoogleButton
-              disabled={loading}
               onError={(msg) => setError(msg)}
-              onSuccess={onSuccess}
+              onSuccess={() => {
+                setError(null);
+                onSuccess();
+              }}
             />
 
             <div className="relative flex items-center py-1" aria-hidden="true">
@@ -105,40 +89,14 @@ export function AuthSignInView({
               <div className="flex-grow border-t border-outline" />
             </div>
 
-            <form onSubmit={handleEmailContinue} className="flex flex-col gap-3.5">
-              <div>
-                <label
-                  htmlFor="email-address"
-                  className="block font-label text-xs font-medium text-on-surface mb-1.5"
-                >
-                  Email address
-                </label>
-                <div className="relative">
-                  <Mail
-                    className="w-4 h-4 text-on-surface-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="email-address"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full h-11 pl-9 pr-3 rounded border border-outline bg-surface text-sm text-on-surface focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full h-11 px-4 rounded bg-primary text-on-primary font-label text-sm font-medium hover:bg-primary-deep disabled:opacity-50 transition-colors cursor-pointer interactive-press"
-              >
-                {loading ? 'Continuing...' : 'Continue with Email'}
-              </button>
-            </form>
+            <ClerkEmailOtpForm
+              onError={(msg) => setError(msg)}
+              onClearError={() => setError(null)}
+              onSuccess={() => {
+                setError(null);
+                onSuccess();
+              }}
+            />
           </div>
         </div>
       </main>

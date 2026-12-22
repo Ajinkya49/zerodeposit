@@ -178,8 +178,15 @@ export function AppShell({
   onBackToLanding,
   onRequireSignInForInvite,
 }: AppShellProps) {
-  const { session, pendingInviteToken, setPendingInviteToken, switchRole, signOut } = useAuth();
+  const {
+    session,
+    pendingInviteToken,
+    setPendingInviteToken,
+    switchWorkspaceRole,
+    signOut,
+  } = useAuth();
   const [section, setSection] = useState<ShellSection>(initialSection);
+  const [switchingRole, setSwitchingRole] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -648,8 +655,32 @@ export function AppShell({
   const totalProtected = leases.reduce((acc, l) => acc + l.guarantee_limit_inr, 0);
   const activeCount = leases.filter((l) => l.status === 'active').length;
 
+  const isClerkSession = session.user.auth_provider.startsWith('clerk_');
+  const availableWorkspaceRoles: AppRole[] = isClerkSession
+    ? ['tenant', 'landlord', 'property_manager', 'broker', 'ops']
+    : session.roles;
+
   const formatRoleLabel = (r: string) =>
-    r === 'property_manager' ? 'Property Manager' : r;
+    r === 'property_manager'
+      ? 'Property Manager'
+      : r === 'ops'
+        ? 'Ops Admin'
+        : r.charAt(0).toUpperCase() + r.slice(1);
+
+  const handleWorkspaceRoleChange = async (nextRole: AppRole) => {
+    if (nextRole === role || switchingRole) return;
+    setSwitchingRole(true);
+    try {
+      await switchWorkspaceRole(nextRole);
+      setSection('overview');
+      setDrawerOpen(false);
+      showToast(`Switched to ${formatRoleLabel(nextRole)} Workspace`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to switch workspace role.');
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-on-background flex flex-col">
@@ -703,14 +734,34 @@ export function AppShell({
             })}
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <ClerkNavUserButton />
-            <span className="hidden sm:inline font-label text-xs text-on-surface-muted whitespace-nowrap">
-              {session.profile?.full_name || 'Member'} <span aria-hidden="true">·</span>{' '}
-              <span className="text-on-surface font-medium capitalize">
-                {formatRoleLabel(role)}
+            {availableWorkspaceRoles.length > 1 ? (
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="workspace-role-select" className="sr-only">
+                  Workspace role
+                </label>
+                <select
+                  id="workspace-role-select"
+                  aria-label="Workspace role"
+                  value={role}
+                  disabled={switchingRole}
+                  onChange={(e) => void handleWorkspaceRoleChange(e.target.value as AppRole)}
+                  className="h-9 px-2.5 rounded border border-outline bg-surface-subtle text-on-surface font-label text-xs font-medium cursor-pointer focus:outline-none focus:border-primary disabled:opacity-50"
+                >
+                  {availableWorkspaceRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {formatRoleLabel(r)} Workspace
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <span className="hidden sm:inline font-label text-xs text-on-surface-muted whitespace-nowrap">
+                {session.profile?.full_name || 'Member'} <span aria-hidden="true">·</span>{' '}
+                <span className="text-on-surface font-medium">{formatRoleLabel(role)}</span>
               </span>
-            </span>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -720,7 +771,7 @@ export function AppShell({
               className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-outline bg-surface text-on-surface font-label text-xs font-medium hover:bg-surface-subtle transition-colors cursor-pointer whitespace-nowrap shrink-0 interactive-press"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Sign out</span>
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
@@ -1561,22 +1612,19 @@ export function AppShell({
         items={drawerNavItems}
         secondaryItems={drawerSecondaryItems}
         footer={
-          session.roles.length > 1 ? (
+          availableWorkspaceRoles.length > 1 ? (
             <div className="space-y-2">
               <p className="font-label text-[11px] font-semibold text-on-surface-muted uppercase tracking-wider">
-                Switch Role
+                Switch Workspace Role
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {session.roles.map((r) => (
+                {availableWorkspaceRoles.map((r) => (
                   <button
                     key={r}
                     type="button"
-                    onClick={() => {
-                      void switchRole(r);
-                      setSection('overview');
-                      setDrawerOpen(false);
-                    }}
-                    className={`px-2.5 py-1 rounded font-label text-xs font-medium capitalize cursor-pointer transition-colors ${
+                    disabled={switchingRole}
+                    onClick={() => void handleWorkspaceRoleChange(r)}
+                    className={`px-2.5 py-1 rounded font-label text-xs font-medium cursor-pointer transition-colors disabled:opacity-50 ${
                       r === role
                         ? 'bg-primary text-on-primary'
                         : 'bg-surface border border-outline text-on-surface hover:bg-surface-subtle'

@@ -12,6 +12,7 @@ import {
   normalizeIndianPhone,
   StandardSharedSmsProvider,
 } from './auth/otpProvider.ts';
+import { seedStarterWorkspaceForUser } from './db/database.ts';
 import {
   ConsentRequiredError,
   NotFoundError,
@@ -28,6 +29,7 @@ import {
 import {
   AiNotConfiguredError,
   AiUpstreamError,
+  buildGroundedWorkspaceBrief,
   buildSmartAgreementAnalysis,
   isGeminiConfigured,
   runRentalOsAiAssistant,
@@ -398,7 +400,7 @@ export function createApiRouter(db: DatabaseSync) {
         return res.status(401).json({ error: 'Clerk session token is required.' });
       }
 
-      const verified = await verifyToken(clerkToken, { secretKey });
+      const verified = await verifyToken(clerkToken, { secretKey, clockSkewInMs: 60_000 });
       const clerkUserId = verified.sub;
       if (!clerkUserId) {
         return res.status(401).json({ error: 'Invalid Clerk session token.' });
@@ -410,6 +412,10 @@ export function createApiRouter(db: DatabaseSync) {
         clerkUser.emailAddresses.find((e) => e.id === clerkUser.primaryEmailAddressId) ||
         clerkUser.emailAddresses[0];
       const email = primaryEmailObj?.emailAddress?.trim().toLowerCase() || null;
+      const hasGoogleAccount = clerkUser.externalAccounts.some(
+        (acct) => acct.provider === 'oauth_google' || acct.provider === 'google'
+      );
+      const clerkAuthProvider = hasGoogleAccount ? 'clerk_google' : 'clerk_email_otp';
       const displayName =
         [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(' ').trim() ||
         clerkUser.username ||
@@ -424,10 +430,9 @@ export function createApiRouter(db: DatabaseSync) {
           .prepare(`SELECT id, clerk_user_id FROM users WHERE lower(email) = ?`)
           .get(email) as { id: string; clerk_user_id: string } | undefined;
         if (byEmail) {
-          db.prepare(`UPDATE users SET clerk_user_id = ?, auth_provider = 'clerk_google', updated_at = datetime('now') WHERE id = ?`).run(
-            clerkUserId,
-            byEmail.id
-          );
+          db.prepare(
+            `UPDATE users SET clerk_user_id = ?, auth_provider = ?, updated_at = datetime('now') WHERE id = ?`
+          ).run(clerkUserId, clerkAuthProvider, byEmail.id);
           userRow = { id: byEmail.id, clerk_user_id: clerkUserId };
         }
       }
@@ -439,8 +444,8 @@ export function createApiRouter(db: DatabaseSync) {
         db.exec('BEGIN IMMEDIATE');
         try {
           db.prepare(
-            `INSERT INTO users (id, clerk_user_id, email, auth_provider) VALUES (?, ?, ?, 'clerk_google')`
-          ).run(userId, clerkUserId, email);
+            `INSERT INTO users (id, clerk_user_id, email, auth_provider) VALUES (?, ?, ?, ?)`
+          ).run(userId, clerkUserId, email, clerkAuthProvider);
 
           db.prepare(
             `INSERT INTO profiles (id, user_id, full_name, city, kyc_status, avatar_url) VALUES (?, ?, ?, 'Bengaluru', 'verified', ?)`
@@ -464,7 +469,7 @@ export function createApiRouter(db: DatabaseSync) {
             userId,
             defaultRole,
             userId,
-            JSON.stringify({ email, clerkUserId, auth_provider: 'clerk_google', role: defaultRole }),
+            JSON.stringify({ email, clerkUserId, auth_provider: clerkAuthProvider, role: defaultRole }),
             crypto.randomUUID()
           );
           db.exec('COMMIT');
@@ -474,6 +479,8 @@ export function createApiRouter(db: DatabaseSync) {
         }
         userRow = { id: userId, clerk_user_id: clerkUserId };
       }
+
+      seedStarterWorkspaceForUser(db, userRow.id, displayName);
 
       const summary = repo.getUserSessionSummary(userRow.id);
       if (!summary) return res.status(500).json({ error: 'Unable to load user profile.' });
@@ -486,7 +493,7 @@ export function createApiRouter(db: DatabaseSync) {
         appRoles: summary.roles,
         email: summary.user.email,
         phone: summary.user.phone,
-        authProvider: 'clerk_google',
+        authProvider: clerkAuthProvider,
       });
 
       return res.json({
@@ -568,6 +575,71 @@ export function createApiRouter(db: DatabaseSync) {
       activeRole: targetRole,
       ...summary,
     });
+  });
+
+  // Allow verified Clerk accounts to switch across the 5 Zero Deposit role workspaces
+  router.post('/auth/workspace-role', requireAuth, (req: AuthenticatedRequest, res) => {
+    try {
+      const ctx = req.securityContext!;
+      const targetRole = String(req.body?.role || '') as AppRole;
+      const validRoles: AppRole[] = ['tenant', 'landlord', 'property_manager', 'broker', 'ops'];
+      if (!validRoles.includes(targetRole)) {
+        return res.status(400).json({ error: 'Invalid workspace role requested.', code: 'VALIDATION_ERROR' });
+      }
+
+      const initialSummary = repo.getUserSessionSummary(ctx.userId);
+      if (!initialSummary) {
+        return res.status(401).json({ error: 'Authenticated user record not found.' });
+      }
+
+      if (!initialSummary.user.auth_provider.startsWith('clerk_')) {
+        return res.status(403).json({
+          error: 'Workspace role switching is only available for Clerk-verified accounts.',
+          code: 'RLS_FORBIDDEN',
+        });
+      }
+
+      db.prepare(
+        `INSERT OR IGNORE INTO roles (id, user_id, role, granted_by)
+         VALUES (?, ?, ?, ?)`
+      ).run(`rol-${crypto.randomUUID().slice(0, 8)}`, ctx.userId, targetRole, ctx.userId);
+
+      seedStarterWorkspaceForUser(
+        db,
+        ctx.userId,
+        initialSummary.profile?.full_name || 'Zero Deposit Member'
+      );
+
+      db.prepare(
+        `INSERT INTO audit_log (actor_user_id, actor_role, table_name, record_id, action, after_state, request_id)
+         VALUES (?, ?, 'roles', ?, 'UPDATE', ?, ?)`
+      ).run(
+        ctx.userId,
+        targetRole,
+        ctx.userId,
+        JSON.stringify({ workspaceRole: targetRole }),
+        ctx.requestId
+      );
+
+      const updatedSummary = repo.getUserSessionSummary(ctx.userId)!;
+      const token = mintSupabaseJwt({
+        clerkUserId: updatedSummary.user.clerk_user_id,
+        appUserId: updatedSummary.user.id,
+        appRole: targetRole,
+        appRoles: updatedSummary.roles,
+        email: updatedSummary.user.email,
+        phone: updatedSummary.user.phone,
+        authProvider: updatedSummary.user.auth_provider,
+      });
+
+      return res.json({
+        token,
+        activeRole: targetRole,
+        ...updatedSummary,
+      });
+    } catch (err) {
+      return handleRouteError(err, res);
+    }
   });
 
   router.get('/properties', requireAuth, (req: AuthenticatedRequest, res) => {
@@ -1318,6 +1390,24 @@ export function createApiRouter(db: DatabaseSync) {
         req.body?.mode === 'smart_agreement' ? 'smart_agreement' : 'rental_assistant';
       const contextSummary = repo.buildAiContextSummary(req.securityContext!);
       const result = await runRentalOsAiAssistant({
+        mode,
+        prompt,
+        contextSummary,
+        role: req.securityContext!.activeRole,
+      });
+      return res.json(result);
+    } catch (err) {
+      return handleRouteError(err, res);
+    }
+  });
+
+  router.post('/ai/workspace-brief', requireAuth, (req: AuthenticatedRequest, res) => {
+    try {
+      const mode =
+        req.body?.mode === 'smart_agreement' ? 'smart_agreement' : 'rental_assistant';
+      const prompt = String(req.body?.prompt || '').trim();
+      const contextSummary = repo.buildAiContextSummary(req.securityContext!);
+      const result = buildGroundedWorkspaceBrief({
         mode,
         prompt,
         contextSummary,

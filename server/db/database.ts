@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -1174,6 +1175,239 @@ export function seedRentalOsExtensions(db: DatabaseSync): void {
       'AutoPay bank window retry queued for Flat 1804 Jan billing cycle — auto reminder triggered.',
       'open'
     );
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function seedStarterWorkspaceForUser(
+  db: DatabaseSync,
+  userId: string,
+  displayName: string
+): void {
+  const userExists = db.prepare(`SELECT id FROM users WHERE id = ?`).get(userId);
+  if (!userExists) return;
+
+  const existingLease = db
+    .prepare(
+      `SELECT 1 as ok FROM parties_on_lease WHERE user_id = ?
+       UNION
+       SELECT 1 as ok FROM properties WHERE landlord_id = ?
+       LIMIT 1`
+    )
+    .get(userId, userId);
+  if (existingLease) return;
+
+  const seedLandlord = db
+    .prepare(`SELECT id FROM users WHERE id = 'usr-landlord-vikram'`)
+    .get() as { id: string } | undefined;
+  const seedTenant = db
+    .prepare(`SELECT id FROM users WHERE id = 'usr-tenant-rohan'`)
+    .get() as { id: string } | undefined;
+  const seedTenant2 = db
+    .prepare(`SELECT id FROM users WHERE id = 'usr-tenant-ananya'`)
+    .get() as { id: string } | undefined;
+
+  const suffix = crypto.randomUUID().slice(0, 8);
+  const certSuffix = suffix.slice(0, 4).toUpperCase();
+  const safeName = displayName.trim() || 'Zero Deposit Member';
+  const partnerLandlordId = seedLandlord?.id || userId;
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // 1. Portable Rental Passport & Vault Docs for Tenant onboarding
+    db.prepare(
+      `INSERT OR IGNORE INTO rental_passports (id, user_id, employment_type, employer_name, monthly_income_inr, pan_verified, aadhaar_verified, income_verified, rental_history_summary, previous_landlord_rating, share_code, shared_with_user_ids_json)
+       VALUES (?, ?, 'Salaried Full-Time', 'Verified Technology Partner', 105000, 1, 1, 1, '18 months timely UPI AutoPay rent · Zero disputes', 4.9, ?, ?)`
+    ).run(
+      `psp-${suffix}`,
+      userId,
+      `ZD-PSP-${certSuffix}${crypto.randomInt(10, 99)}`,
+      JSON.stringify(seedLandlord ? [seedLandlord.id] : [])
+    );
+
+    db.prepare(
+      `INSERT OR IGNORE INTO tenant_vault_documents (id, user_id, category, title, issuer, status, checksum_sha256)
+       VALUES (?, ?, 'identity', 'Aadhaar & PAN eKYC Bundle', 'UIDAI / DigiLocker', 'verified', ?)`
+    ).run(
+      `vlt-id-${suffix}`,
+      userId,
+      crypto.createHash('sha256').update(`id:${userId}:${suffix}`).digest('hex').slice(0, 20)
+    );
+    db.prepare(
+      `INSERT OR IGNORE INTO tenant_vault_documents (id, user_id, category, title, issuer, status, checksum_sha256)
+       VALUES (?, ?, 'income', '6-Month Bank Cashflow Verification', 'Account Aggregator (Finvu)', 'verified', ?)`
+    ).run(
+      `vlt-inc-${suffix}`,
+      userId,
+      crypto.createHash('sha256').update(`inc:${userId}:${suffix}`).digest('hex').slice(0, 20)
+    );
+
+    // 2. Active Starter Tenant Residence & Lease (so Rent & Splits, Settlements, Care & Consents work immediately)
+    if (seedLandlord && seedLandlord.id !== userId) {
+      const tenantPropId = `prop-ten-${suffix}`;
+      const tenantUnitId = `unit-ten-${suffix}`;
+      const tenantLeaseId = `lease-ten-${suffix}`;
+
+      db.prepare(
+        `INSERT INTO properties (id, landlord_id, broker_id, manager_user_id, title, address_line, locality, city, pincode, e_stamp_state, listing_type, is_listed, deposit_option, furnishing, amenities_json, image_url)
+         VALUES (?, ?, NULL, NULL, ?, ?, 'Koramangala', 'Bengaluru', '560034', 'Karnataka e-Stamp', 'apartment', 0, 'zero_deposit', 'Semi-Furnished', ?, '/src/assets/images/testimonial_bengaluru_1796455458825.jpg')`
+      ).run(
+        tenantPropId,
+        partnerLandlordId,
+        'Koramangala 4th Block Residence',
+        '18, 80 Feet Road, Koramangala 4th Block',
+        JSON.stringify(['Covered Parking', 'Power Backup', 'Modular Kitchen'])
+      );
+
+      db.prepare(
+        `INSERT INTO units (id, property_id, unit_label, bhk_type, monthly_rent_inr, coverage_months, guarantee_limit_inr, monthly_fee_inr, standard_deposit_inr, available_from, area_sqft, status)
+         VALUES (?, ?, 'Apt 204', '2BHK', 32000, 6, 192000, 1320, 192000, 'Occupied', 1180, 'occupied')`
+      ).run(tenantUnitId, tenantPropId);
+
+      db.prepare(
+        `INSERT INTO leases (id, unit_id, property_id, landlord_id, broker_id, certificate_no, monthly_rent_inr, guarantee_limit_inr, monthly_fee_inr, term_months, start_date, end_date, status)
+         VALUES (?, ?, ?, ?, NULL, ?, 32000, 192000, 1320, 11, '2026-06-01', '2027-04-30', 'active')`
+      ).run(tenantLeaseId, tenantUnitId, tenantPropId, partnerLandlordId, `ZD-BLR-${certSuffix}`);
+
+      db.prepare(
+        `INSERT INTO parties_on_lease (id, lease_id, user_id, party_role, kyc_verified, e_signed_at)
+         VALUES (?, ?, ?, 'tenant', 1, datetime('now'))`
+      ).run(`pol-t-${suffix}`, tenantLeaseId, userId);
+
+      db.prepare(
+        `INSERT INTO parties_on_lease (id, lease_id, user_id, party_role, kyc_verified, e_signed_at)
+         VALUES (?, ?, ?, 'landlord', 1, datetime('now'))`
+      ).run(`pol-l-${suffix}`, tenantLeaseId, partnerLandlordId);
+
+      db.prepare(
+        `INSERT INTO documents (id, lease_id, owner_user_id, doc_type, title, storage_ref, checksum_sha256, status)
+         VALUES (?, ?, ?, 'nbfc_guarantee_bond', ?, ?, ?, 'active')`
+      ).run(
+        `doc-ten-${suffix}`,
+        tenantLeaseId,
+        userId,
+        `NBFC Guarantee Certificate #ZD-BLR-${certSuffix}`,
+        `vault://leases/${tenantLeaseId}/certificate.pdf`,
+        crypto.createHash('sha256').update(tenantLeaseId).digest('hex').slice(0, 32)
+      );
+
+      db.prepare(
+        `INSERT INTO consents (id, user_id, lease_id, purpose_code, purpose, dpdp_version, granted)
+         VALUES (?, ?, ?, 'lease_guarantee_underwriting', 'DigiLocker eKYC, Account Aggregator & NBFC Guarantee Underwriting', 'DPDP-2023-v1', 1)`
+      ).run(`cns-ten-${suffix}`, userId, tenantLeaseId);
+
+      db.prepare(
+        `INSERT INTO finance_applications (id, user_id, lease_id, property_id, application_type, partner_name, partner_verified, requested_deposit_inr, financed_amount_inr, monthly_fee_or_emi_inr, tenure_months, status, terms_summary)
+         VALUES (?, ?, ?, ?, 'zero_deposit_guarantee', 'KredSafe NBFC Partners Ltd (RBI Reg)', 1, 192000, 192000, 1320, 11, 'active', 'Zero-Deposit Guarantee active (0.69%/mo fee). Partner NBFC covers up to Rs. 1,92,000.')`
+      ).run(`fin-ten-${suffix}`, userId, tenantLeaseId, tenantPropId);
+
+      db.prepare(
+        `INSERT INTO rent_payments (id, lease_id, tenant_user_id, landlord_id, billing_month, payment_type, amount_inr, due_date, paid_at, payment_method, receipt_no, status)
+         VALUES (?, ?, ?, ?, 'Dec 2026', 'monthly_rent', 32000, '2026-12-05', '2026-12-05T08:30:00Z', 'UPI AutoPay', ?, 'paid')`
+      ).run(`pay-dec-${suffix}`, tenantLeaseId, userId, partnerLandlordId, `RCPT-ZD-${certSuffix}-DEC`);
+
+      db.prepare(
+        `INSERT INTO rent_payments (id, lease_id, tenant_user_id, landlord_id, billing_month, payment_type, amount_inr, due_date, paid_at, payment_method, receipt_no, status)
+         VALUES (?, ?, ?, ?, 'Jan 2027', 'monthly_rent', 32000, '2027-01-05', NULL, 'UPI AutoPay', ?, 'due')`
+      ).run(`pay-jan-${suffix}`, tenantLeaseId, userId, partnerLandlordId, `RCPT-ZD-${certSuffix}-JAN`);
+
+      db.prepare(
+        `INSERT INTO deposit_settlements (id, lease_id, deposit_mode, total_protected_inr, claimed_deductions_inr, approved_deductions_inr, refundable_inr, dispute_status, breakdown_json)
+         VALUES (?, ?, 'Zero Deposit NBFC Guarantee', 192000, 0, 0, 192000, 'none', ?)`
+      ).run(
+        `stl-ten-${suffix}`,
+        tenantLeaseId,
+        JSON.stringify([{ item: 'Move-In Baseline Verified (18 photos)', claimedInr: 0, status: 'No open claims' }])
+      );
+
+      db.prepare(
+        `INSERT INTO roommate_splits (id, lease_id, created_by_user_id, title, category, total_amount_inr, split_count, share_per_person_inr, roommate_names_json, settled_count, due_date)
+         VALUES (?, ?, ?, 'BESCOM Electricity & ACT Fiber Split', 'utilities', 3400, 2, 1700, ?, 1, '2027-01-10')`
+      ).run(`spl-ten-${suffix}`, tenantLeaseId, userId, JSON.stringify([safeName, 'Co-Resident']));
+
+      db.prepare(
+        `INSERT INTO maintenance_tickets (id, lease_id, property_id, unit_id, reported_by_user_id, category, priority, title, description, estimated_cost_inr, status, assigned_vendor)
+         VALUES (?, ?, ?, ?, ?, 'plumbing', 'medium', 'Kitchen RO filter cartridge service', 'Scheduled preventive RO membrane service before Jan billing.', 950, 'scheduled', 'AquaCare Bengaluru')`
+      ).run(`MNT-${certSuffix}`, tenantLeaseId, tenantPropId, tenantUnitId, userId);
+    }
+
+    // 3. Starter Owner / Property Manager / Broker Portfolio (for seamless multi-role evaluation)
+    const ownPropId = `prop-own-${suffix}`;
+    const ownUnitOccId = `unit-occ-${suffix}`;
+    const ownUnitVacId = `unit-vac-${suffix}`;
+    const ownLeaseId = `lease-own-${suffix}`;
+
+    db.prepare(
+      `INSERT INTO properties (id, landlord_id, broker_id, manager_user_id, title, address_line, locality, city, pincode, e_stamp_state, listing_type, is_listed, deposit_option, furnishing, amenities_json, image_url)
+       VALUES (?, ?, ?, ?, ?, ?, 'HSR Layout', 'Bengaluru', '560102', 'Karnataka e-Stamp', 'apartment', 0, 'zero_deposit', 'Fully Furnished', ?, '/src/assets/images/prop_whitefield_villa_1797863277764.jpg')`
+    ).run(
+      ownPropId,
+      userId,
+      userId,
+      userId,
+      `${safeName.split(' ')[0]}'s HSR Layout 2BHK Portfolio`,
+      '27, 19th Main Road, HSR Sector 1',
+      JSON.stringify(['Covered Parking', 'Power Backup', 'Clubhouse', '24x7 Security'])
+    );
+
+    db.prepare(
+      `INSERT INTO units (id, property_id, unit_label, bhk_type, monthly_rent_inr, coverage_months, guarantee_limit_inr, monthly_fee_inr, standard_deposit_inr, available_from, area_sqft, status)
+       VALUES (?, ?, 'Unit 301', '2BHK', 38000, 6, 228000, 1570, 228000, 'Occupied', 1220, 'occupied')`
+    ).run(ownUnitOccId, ownPropId);
+
+    db.prepare(
+      `INSERT INTO units (id, property_id, unit_label, bhk_type, monthly_rent_inr, coverage_months, guarantee_limit_inr, monthly_fee_inr, standard_deposit_inr, available_from, area_sqft, status)
+       VALUES (?, ?, 'Unit 302', '2BHK', 39500, 6, 237000, 1635, 237000, 'Immediate', 1240, 'vacant')`
+    ).run(ownUnitVacId, ownPropId);
+
+    if (seedTenant2) {
+      db.prepare(
+        `INSERT INTO leases (id, unit_id, property_id, landlord_id, broker_id, certificate_no, monthly_rent_inr, guarantee_limit_inr, monthly_fee_inr, term_months, start_date, end_date, status)
+         VALUES (?, ?, ?, ?, ?, ?, 38000, 228000, 1570, 11, '2026-03-01', '2027-01-31', 'active')`
+      ).run(ownLeaseId, ownUnitOccId, ownPropId, userId, userId, `ZD-OWN-${certSuffix}`);
+
+      db.prepare(
+        `INSERT INTO parties_on_lease (id, lease_id, user_id, party_role, kyc_verified, e_signed_at)
+         VALUES (?, ?, ?, 'tenant', 1, datetime('now'))`
+      ).run(`pol-own-${suffix}`, ownLeaseId, seedTenant2.id);
+
+      db.prepare(
+        `INSERT INTO rent_payments (id, lease_id, tenant_user_id, landlord_id, billing_month, payment_type, amount_inr, due_date, paid_at, payment_method, receipt_no, status)
+         VALUES (?, ?, ?, ?, 'Dec 2026', 'monthly_rent', 38000, '2026-12-05', '2026-12-05T09:15:00Z', 'UPI AutoPay', ?, 'paid')`
+      ).run(`pay-own-${suffix}`, ownLeaseId, seedTenant2.id, userId, `RCPT-OWN-${certSuffix}`);
+    }
+
+    if (seedTenant) {
+      db.prepare(
+        `INSERT INTO rental_applications (id, unit_id, property_id, tenant_user_id, landlord_id, deposit_option, preferred_move_in, message, share_passport_consent, status)
+         VALUES (?, ?, ?, ?, ?, 'zero_deposit', '2027-01-15', 'Applying with verified Zero Deposit Rental Passport and 782 CIBIL.', 1, 'submitted')`
+      ).run(`app-own-${suffix}`, ownUnitVacId, ownPropId, seedTenant.id, userId);
+    }
+
+    db.prepare(
+      `INSERT INTO property_inspections (id, property_id, lease_id, inspector_user_id, inspection_type, overall_condition, photo_count, video_count, summary, findings_json)
+       VALUES (?, ?, ?, ?, 'periodic', 'Excellent (18 photos + 1 walkthrough)', 18, 1, 'Semi-annual Digital Passport check completed across kitchen, bathrooms, and appliances.', ?)`
+    ).run(
+      `ins-own-${suffix}`,
+      ownPropId,
+      seedTenant2 ? ownLeaseId : null,
+      userId,
+      JSON.stringify(['All electrical breakers & geysers working', 'Zero dampness observed on exterior walls'])
+    );
+
+    db.prepare(
+      `INSERT INTO property_inventory (id, property_id, unit_id, item_name, category, quantity, condition, serial_or_notes)
+       VALUES (?, ?, ?, 'LG 1.5T Dual Inverter Split AC', 'Appliance', 2, 'Working', 'Serviced prior to handover')`
+    ).run(`inv-own-${suffix}`, ownPropId, ownUnitOccId);
+
+    db.prepare(
+      `INSERT INTO property_expenses (id, property_id, recorded_by_user_id, category, description, amount_inr, incurred_on)
+       VALUES (?, ?, ?, 'society_dues', 'HSR Residents Association Monthly Dues', 2800, '2026-12-01')`
+    ).run(`exp-own-${suffix}`, ownPropId, userId);
 
     db.exec('COMMIT');
   } catch (err) {

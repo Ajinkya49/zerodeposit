@@ -4,6 +4,10 @@ import {
   buildClerkSsoUrls,
   classifyClerkPostPopupState,
   detectEmbeddedIframe,
+  extractClerkParamsFromReturnUrl,
+  formatClerkAuthError,
+  isClerkIdentifierNotFound,
+  isClerkPortalOrigin,
   isValidClerkPublishableKey,
 } from '../src/utils/clerkOAuthFlow';
 
@@ -34,6 +38,34 @@ test('buildClerkSsoUrls normalizes trailing slash and returns callback URLs', ()
   assert.deepEqual(buildClerkSsoUrls('https://example.run.app/'), {
     redirectUrl: 'https://example.run.app/?auth=clerk-callback',
     redirectCallbackUrl: 'https://example.run.app/sso-callback',
+  });
+});
+
+test('isClerkPortalOrigin recognizes Clerk account portal origins and rejects untrusted origins', () => {
+  assert.equal(
+    isClerkPortalOrigin('https://touching-collie-4351.accounts.dev', 'touching-collie-4351.clerk.accounts.dev'),
+    true
+  );
+  assert.equal(isClerkPortalOrigin('https://accounts.zerodeposit.in', 'clerk.zerodeposit.in'), true);
+  assert.equal(isClerkPortalOrigin('https://evil.example.com', 'touching-collie-4351.clerk.accounts.dev'), false);
+  assert.equal(isClerkPortalOrigin('javascript:alert(1)'), false);
+});
+
+test('extractClerkParamsFromReturnUrl extracts session and status safely', () => {
+  assert.deepEqual(
+    extractClerkParamsFromReturnUrl(
+      'https://example.run.app/sso-callback?created_session_id=sess_abc&__clerk_status=complete&__clerk_db_jwt=tok'
+    ),
+    {
+      createdSessionId: 'sess_abc',
+      status: 'complete',
+      hasDbJwt: true,
+    }
+  );
+  assert.deepEqual(extractClerkParamsFromReturnUrl(null), {
+    createdSessionId: null,
+    status: null,
+    hasDbJwt: false,
   });
 });
 
@@ -72,5 +104,32 @@ test('classifyClerkPostPopupState handles signed-in, complete, transferable, and
   assert.equal(
     classifyClerkPostPopupState({ isSignedIn: false }),
     'pending'
+  );
+});
+
+test('isClerkIdentifierNotFound and formatClerkAuthError handle Clerk Email OTP error shapes', () => {
+  assert.equal(
+    isClerkIdentifierNotFound({ errors: [{ code: 'form_identifier_not_found' }] }),
+    true
+  );
+  assert.equal(
+    isClerkIdentifierNotFound({ message: "Couldn't find your account." }),
+    true
+  );
+  assert.equal(
+    isClerkIdentifierNotFound({ errors: [{ code: 'form_code_incorrect' }] }),
+    false
+  );
+  assert.match(
+    formatClerkAuthError({ errors: [{ code: 'form_code_incorrect' }] }, 'Fallback'),
+    /Invalid 6-digit verification code/
+  );
+  assert.match(
+    formatClerkAuthError({ errors: [{ code: 'verification_expired' }] }, 'Fallback'),
+    /expired/
+  );
+  assert.equal(
+    formatClerkAuthError({ message: 'Custom Clerk notice' }, 'Fallback'),
+    'Custom Clerk notice'
   );
 });
