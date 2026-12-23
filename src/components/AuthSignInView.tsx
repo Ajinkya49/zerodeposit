@@ -77,6 +77,7 @@ export function AuthSignInView({
           <div className="space-y-4">
             <ClerkContinueWithGoogleButton
               onError={(msg) => setError(msg)}
+              onClearError={() => setError(null)}
               onSuccess={() => {
                 setError(null);
                 onSuccess();

@@ -6,6 +6,7 @@ import {
   describeSignUpBlocker,
   detectEmbeddedIframe,
   extractClerkParamsFromReturnUrl,
+  findStaleSignUpFields,
   formatClerkAuthError,
   isClerkIdentifierNotFound,
   isClerkPortalOrigin,
@@ -135,6 +136,40 @@ test('parseMinPasswordLength reads Clerk password settings cleanly with safe def
     12
   );
   assert.equal(parseMinPasswordLength(null), 8);
+});
+
+test('findStaleSignUpFields identifies disabled Clerk fields and ignores active/protect fields', () => {
+  const env = {
+    userSettings: {
+      attributes: {
+        email_address: { enabled: true, required: true },
+        phone_number: { enabled: false, required: false },
+        password: { enabled: false, required: false },
+        username: { enabled: true, required: true },
+      },
+    },
+  };
+
+  assert.deepEqual(
+    findStaleSignUpFields(env, ['phone_number', 'protect_check']),
+    ['phone_number']
+  );
+  assert.deepEqual(
+    findStaleSignUpFields(env, ['phone_number', 'password']),
+    ['phone_number', 'password']
+  );
+  assert.deepEqual(
+    findStaleSignUpFields(env, ['email_address', 'username', 'protect_check']),
+    []
+  );
+  assert.deepEqual(
+    findStaleSignUpFields(
+      { user_settings: { attributes: { phoneNumber: { enabled: false, required: false } } } },
+      ['phone_number']
+    ),
+    ['phone_number']
+  );
+  assert.deepEqual(findStaleSignUpFields(null, ['phone_number']), []);
 });
 
 test('isClerkIdentifierNotFound, formatClerkAuthError, and describeSignUpBlocker format Clerk errors cleanly', () => {

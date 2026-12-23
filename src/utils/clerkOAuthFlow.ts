@@ -246,6 +246,34 @@ export function formatClerkAuthError(err: unknown, fallback: string): string {
   return rawMessage || fallback;
 }
 
+export function findStaleSignUpFields(
+  env: unknown,
+  missingFields?: string[] | null
+): string[] {
+  if (!env || typeof env !== 'object' || !Array.isArray(missingFields) || missingFields.length === 0) {
+    return [];
+  }
+  const record = env as Record<string, unknown>;
+  const userSettings = (record.userSettings ?? record.user_settings) as
+    | Record<string, unknown>
+    | undefined;
+  const attributes = userSettings?.attributes as Record<string, unknown> | undefined;
+  if (!attributes) return [];
+
+  const stale: string[] = [];
+  for (const field of missingFields) {
+    if (field === 'protect_check') continue;
+    const camelField = field.replace(/_([a-z])/g, (_, ch: string) => ch.toUpperCase());
+    const attr = (attributes[field] ?? attributes[camelField]) as
+      | Record<string, unknown>
+      | undefined;
+    if (attr && attr.required === false && attr.enabled === false) {
+      stale.push(field);
+    }
+  }
+  return stale;
+}
+
 export function describeSignUpBlocker(opts: {
   missingFields?: string[] | null;
   unverifiedFields?: string[] | null;
@@ -284,4 +312,5 @@ export function describeSignUpBlocker(opts: {
   }
   return fallback;
 }
+
 

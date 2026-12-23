@@ -24,6 +24,7 @@ import {
   describeSignUpBlocker,
   detectEmbeddedIframe,
   extractClerkParamsFromReturnUrl,
+  findStaleSignUpFields,
   formatClerkAuthError,
   isClerkIdentifierNotFound,
   isClerkPortalOrigin,
@@ -95,6 +96,15 @@ function getLiveFutureSignUp(
 ) {
   const c = clerk as ClerkInternalClientSurface | null | undefined;
   return c?.client?.signUp?.__internal_future ?? fallback;
+}
+
+function getClerkEnvironment(clerk: unknown): unknown {
+  return (clerk as ClerkInternalClientSurface | null | undefined)?.__internal_environment;
+}
+
+function formatStaleSignUpRecoveryMessage(staleFields: string[], actionLabel: string): string {
+  const readable = staleFields.map((f) => f.replace(/_/g, ' ')).join(', ');
+  return `Cleared an older incomplete sign-up that referenced disabled fields (${readable}). Please ${actionLabel} again.`;
 }
 
 async function resolvePendingProtectCheckSafe(
@@ -293,10 +303,12 @@ function delay(ms: number) {
 function ClerkGoogleOAuthInnerButton({
   disabled,
   onError,
+  onClearError,
   onSuccess,
 }: {
   disabled?: boolean;
   onError: (msg: string) => void;
+  onClearError?: () => void;
   onSuccess: () => void;
 }) {
   const clerk = useClerk();
@@ -329,7 +341,8 @@ function ClerkGoogleOAuthInnerButton({
 
   const resolvePopupCompletion = async (
     captured: CapturedPopupPayload | null,
-    thisAttempt: number
+    thisAttempt: number,
+    preAttemptSignUpId: string | null
   ): Promise<boolean> => {
     if (captured?.ssoResult?.status === 'error' && captured.ssoResult.error) {
       throw new Error(captured.ssoResult.error);
@@ -349,6 +362,8 @@ function ClerkGoogleOAuthInnerButton({
       if (await exchangeCurrentSession()) return true;
     }
 
+    let lastObservedStaleFields: string[] = [];
+
     for (let cycle = 0; cycle < 6; cycle += 1) {
       if (attemptIdRef.current !== thisAttempt) return false;
 
@@ -366,18 +381,42 @@ function ClerkGoogleOAuthInnerButton({
       const clientSignUp = clerk.client?.signUp;
       const clientSessionIds =
         clerk.client?.sessions?.map((s) => s.id).filter(Boolean) ?? [];
+      const clerkEnv = getClerkEnvironment(clerk);
 
-      const hasActiveSignUp = Boolean(liveSignUp?.id || clientSignUp?.id);
-      const effectiveSignInStatus = liveSignIn?.status ?? clientSignIn?.status ?? null;
-      const effectiveSignUpStatus = hasActiveSignUp
-        ? (liveSignUp?.status ?? clientSignUp?.status ?? null)
-        : null;
+      const currentSignUpId = liveSignUp?.id ?? clientSignUp?.id ?? null;
+      const signUpMissingFields = liveSignUp?.missingFields ?? clientSignUp?.missingFields ?? [];
+      const staleFields = findStaleSignUpFields(clerkEnv, signUpMissingFields);
+      if (staleFields.length > 0) {
+        lastObservedStaleFields = staleFields;
+      }
+
+      const hasActiveSignUp = Boolean(currentSignUpId);
       const signInTransferable =
         Boolean(liveSignIn?.isTransferable) ||
         clientSignIn?.firstFactorVerification?.status === 'transferable';
-      const signUpTransferable =
+      const rawSignUpTransferable =
         Boolean(liveSignUp?.isTransferable) ||
         clientSignUp?.verifications?.externalAccount?.status === 'transferable';
+      const isLeftoverPreAttemptSignUp = Boolean(
+        preAttemptSignUpId &&
+          currentSignUpId === preAttemptSignUpId &&
+          liveSignUp?.status !== 'complete' &&
+          clientSignUp?.status !== 'complete'
+      );
+      const isStaleSignUp =
+        (staleFields.length > 0 || isLeftoverPreAttemptSignUp) &&
+        liveSignUp?.status !== 'complete' &&
+        clientSignUp?.status !== 'complete';
+
+      const effectiveSignInStatus = liveSignIn?.status ?? clientSignIn?.status ?? null;
+      const effectiveSignUpStatus =
+        hasActiveSignUp && !isStaleSignUp
+          ? (liveSignUp?.status ?? clientSignUp?.status ?? null)
+          : null;
+      const signUpTransferable =
+        isStaleSignUp && (signInTransferable || isLeftoverPreAttemptSignUp)
+          ? false
+          : rawSignUpTransferable;
 
       const resolution = classifyClerkPostPopupState({
         isSignedIn: Boolean(clerk.session),
@@ -408,8 +447,13 @@ function ClerkGoogleOAuthInnerButton({
         continue;
       }
 
-      if (resolution === 'transfer_to_sign_up' && liveSignUp) {
-        const { error: transferErr } = await liveSignUp.create({ transfer: true });
+      if (resolution === 'transfer_to_sign_up') {
+        const targetSignUp = liveSignUp ?? signUp;
+        if (!targetSignUp) {
+          await delay(150);
+          continue;
+        }
+        const { error: transferErr } = await targetSignUp.create({ transfer: true });
         if (transferErr) {
           throw new Error(
             formatClerkAuthError(
@@ -439,9 +483,18 @@ function ClerkGoogleOAuthInnerButton({
           freshSignUp?.status === 'missing_requirements' ||
           clerk.client?.signUp?.status === 'missing_requirements'
         ) {
+          const freshMissing =
+            freshSignUp?.missingFields ?? clerk.client?.signUp?.missingFields ?? [];
+          const freshStale = findStaleSignUpFields(getClerkEnvironment(clerk), freshMissing);
+          if (freshStale.length > 0) {
+            await (freshSignUp ?? signUp)?.reset().catch(() => {});
+            throw new Error(
+              formatStaleSignUpRecoveryMessage(freshStale, 'click Continue with Google')
+            );
+          }
           throw new Error(
             describeSignUpBlocker({
-              missingFields: freshSignUp?.missingFields ?? clerk.client?.signUp?.missingFields,
+              missingFields: freshMissing,
               unverifiedFields:
                 freshSignUp?.unverifiedFields ?? clerk.client?.signUp?.unverifiedFields,
               externalAccountError:
@@ -508,7 +561,7 @@ function ClerkGoogleOAuthInnerButton({
       if (resolution === 'needs_more_steps') {
         throw new Error(
           describeSignUpBlocker({
-            missingFields: liveSignUp?.missingFields ?? clientSignUp?.missingFields,
+            missingFields: signUpMissingFields,
             unverifiedFields: liveSignUp?.unverifiedFields ?? clientSignUp?.unverifiedFields,
             externalAccountError:
               liveSignUp?.verifications?.externalAccount?.error ??
@@ -520,6 +573,13 @@ function ClerkGoogleOAuthInnerButton({
       }
 
       await delay(250);
+    }
+
+    if (lastObservedStaleFields.length > 0) {
+      await signUp?.reset().catch(() => {});
+      throw new Error(
+        formatStaleSignUpRecoveryMessage(lastObservedStaleFields, 'click Continue with Google')
+      );
     }
 
     return false;
@@ -536,6 +596,8 @@ function ClerkGoogleOAuthInnerButton({
       }
     }
     if (busy && !popupOpenWaiting) return;
+
+    onClearError?.();
 
     if (retryTimerRef.current !== null) {
       window.clearTimeout(retryTimerRef.current);
@@ -591,7 +653,7 @@ function ClerkGoogleOAuthInnerButton({
     setBusy(true);
     setPopupOpenWaiting(false);
 
-    let capturedPopup: CapturedPopupPayload | null = null;
+    const capturedPopupBox: { current: CapturedPopupPayload | null } = { current: null };
     let bc: BroadcastChannel | null = null;
     let pollId: number | null = null;
 
@@ -619,8 +681,8 @@ function ClerkGoogleOAuthInnerButton({
           event.origin === window.location.origin &&
           data.type === 'zerodeposit:clerk-sso-result'
         ) {
-          capturedPopup = {
-            ...(capturedPopup ?? {}),
+          capturedPopupBox.current = {
+            ...(capturedPopupBox.current ?? {}),
             ssoResult: {
               status: data.status === 'complete' ? 'complete' : 'error',
               sessionId: typeof data.sessionId === 'string' ? data.sessionId : null,
@@ -633,8 +695,8 @@ function ClerkGoogleOAuthInnerButton({
           isClerkPortalOrigin(event.origin, clerk.frontendApi) &&
           (typeof data.session === 'string' || typeof data.return_url === 'string')
         ) {
-          capturedPopup = {
-            ...(capturedPopup ?? {}),
+          capturedPopupBox.current = {
+            ...(capturedPopupBox.current ?? {}),
             session: typeof data.session === 'string' ? data.session : undefined,
             return_url: typeof data.return_url === 'string' ? data.return_url : undefined,
           };
@@ -650,8 +712,8 @@ function ClerkGoogleOAuthInnerButton({
           if (attemptIdRef.current !== thisAttempt) return;
           const data = event.data as Record<string, unknown> | null;
           if (data && data.type === 'zerodeposit:clerk-sso-result') {
-            capturedPopup = {
-              ...(capturedPopup ?? {}),
+            capturedPopupBox.current = {
+              ...(capturedPopupBox.current ?? {}),
               ssoResult: {
                 status: data.status === 'complete' ? 'complete' : 'error',
                 sessionId: typeof data.sessionId === 'string' ? data.sessionId : null,
@@ -674,6 +736,10 @@ function ClerkGoogleOAuthInnerButton({
     }
 
     try {
+      const preAttemptSignUpId =
+        (clerk as unknown as ClerkInternalClientSurface | null | undefined)?.client?.signUp?.id ??
+        null;
+
       await signIn.reset().catch(() => {});
       await signUp?.reset().catch(() => {});
 
@@ -700,6 +766,7 @@ function ClerkGoogleOAuthInnerButton({
         redirectCallbackUrl,
       });
 
+      let popupClosedAt: number | null = null;
       const popupClosedOrResultPromise = new Promise<{ source: 'closed' | 'sso_result' }>(
         (resolve) => {
           pollId = window.setInterval(() => {
@@ -707,15 +774,25 @@ function ClerkGoogleOAuthInnerButton({
               resolve({ source: 'closed' });
               return;
             }
-            if (capturedPopup?.ssoResult) {
+            if (capturedPopupBox.current?.ssoResult) {
               resolve({ source: 'sso_result' });
               return;
             }
             if (popup && popup.closed) {
-              // Give any postMessage/BroadcastChannel a brief moment before settling
-              window.setTimeout(() => resolve({ source: 'closed' }), 650);
+              if (popupClosedAt === null) {
+                popupClosedAt = Date.now();
+              }
+              const hasPortalPayload = Boolean(
+                capturedPopupBox.current?.session || capturedPopupBox.current?.return_url
+              );
+              const graceMs = hasPortalPayload ? 2500 : 900;
+              if (Date.now() - popupClosedAt >= graceMs) {
+                resolve({ source: 'closed' });
+              }
+            } else {
+              popupClosedAt = null;
             }
-          }, 350);
+          }, 200);
         }
       );
 
@@ -735,7 +812,11 @@ function ClerkGoogleOAuthInnerButton({
         return;
       }
 
-      const completed = await resolvePopupCompletion(capturedPopup, thisAttempt);
+      const completed = await resolvePopupCompletion(
+        capturedPopupBox.current,
+        thisAttempt,
+        preAttemptSignUpId
+      );
       if (attemptIdRef.current !== thisAttempt) return;
 
       if (completed) {
@@ -743,10 +824,15 @@ function ClerkGoogleOAuthInnerButton({
         onSuccess();
       } else {
         setBusy(false);
+        const sawPortalCallback = Boolean(
+          capturedPopupBox.current?.session ||
+            capturedPopupBox.current?.return_url ||
+            capturedPopupBox.current?.ssoResult
+        );
         onError(
-          raceResult.kind === 'closed'
+          raceResult.kind === 'closed' && !sawPortalCallback
             ? 'Google Sign-In popup was closed before completing sign-in. Click Continue with Google to try again.'
-            : 'Google Sign-In did not return an active session. Please try signing in again.'
+            : 'Google Sign-In did not return an active session. Please click Continue with Google again.'
         );
       }
     } catch (err) {
@@ -786,10 +872,12 @@ function ClerkGoogleOAuthInnerButton({
 export function ClerkContinueWithGoogleButton({
   disabled,
   onError,
+  onClearError,
   onSuccess,
 }: {
   disabled?: boolean;
   onError: (msg: string) => void;
+  onClearError?: () => void;
   onSuccess: () => void;
 }) {
   const { clerkEnabled, clerkLoading } = useContext(ClerkAvailabilityContext);
@@ -799,6 +887,7 @@ export function ClerkContinueWithGoogleButton({
       <ClerkGoogleOAuthInnerButton
         disabled={disabled}
         onError={onError}
+        onClearError={onClearError}
         onSuccess={onSuccess}
       />
     );
@@ -849,9 +938,7 @@ function ClerkEmailOtpInnerForm({
   const [submitting, setSubmitting] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const minPasswordLength = parseMinPasswordLength(
-    (clerk as unknown as ClerkInternalClientSurface | null | undefined)?.__internal_environment
-  );
+  const minPasswordLength = parseMinPasswordLength(getClerkEnvironment(clerk));
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -869,6 +956,68 @@ function ClerkEmailOtpInnerForm({
     }
     await exchangeClerkSession(token);
     onSuccess();
+  };
+
+  const recoverStaleEmailSignUp = async (
+    cleanEmail: string,
+    staleFields: string[]
+  ): Promise<void> => {
+    if (!signUp || !cleanEmail) {
+      await signUp?.reset().catch(() => {});
+      setStage('email');
+      onError(formatStaleSignUpRecoveryMessage(staleFields, 'continue with your email'));
+      return;
+    }
+
+    await signUp.reset().catch(() => {});
+    const createRes = await signUp.create({ emailAddress: cleanEmail });
+    if (createRes.error) {
+      setStage('email');
+      onError(
+        formatClerkAuthError(createRes.error, formatStaleSignUpRecoveryMessage(staleFields, 'continue with your email'))
+      );
+      return;
+    }
+
+    await clerk.client?.reload().catch(() => {});
+    let freshUp = getLiveFutureSignUp(clerk, signUp);
+    if (freshUp?.protectCheck || freshUp?.missingFields?.includes('protect_check')) {
+      await resolvePendingProtectCheckSafe(clerk, 'signUp').catch(() => {});
+      await clerk.client?.reload().catch(() => {});
+      freshUp = getLiveFutureSignUp(clerk, signUp);
+    }
+
+    if (freshUp?.isTransferable && signIn) {
+      const trRes = await signIn.create({ transfer: true });
+      if (!trRes.error) {
+        const sendRes = await getLiveFutureSignIn(clerk, signIn).emailCode.sendCode();
+        if (!sendRes.error) {
+          setMode('sign_in');
+          setOtpInput('');
+          setResendCooldown(30);
+          setStage('otp');
+          onError(
+            'Refreshed your account verification settings and sent a fresh 6-digit OTP to your email.'
+          );
+          return;
+        }
+      }
+    }
+
+    const sendRes = await (freshUp ?? signUp).verifications.sendEmailCode();
+    if (sendRes.error) {
+      setStage('email');
+      onError(formatClerkAuthError(sendRes.error, 'Please enter your email again for a new OTP.'));
+      return;
+    }
+
+    setMode('sign_up');
+    setOtpInput('');
+    setResendCooldown(30);
+    setStage('otp');
+    onError(
+      'Your previous sign-up session had outdated requirements and was refreshed. Enter the new 6-digit OTP sent to your email.'
+    );
   };
 
   const handleSendOtp = async (e: FormEvent) => {
@@ -1173,6 +1322,12 @@ function ClerkEmailOtpInnerForm({
           refreshedUp?.missingFields || clerk.client?.signUp?.missingFields || [];
         const unverifiedFields =
           refreshedUp?.unverifiedFields || clerk.client?.signUp?.unverifiedFields || [];
+        const staleFields = findStaleSignUpFields(getClerkEnvironment(clerk), missingFields);
+
+        if (staleFields.length > 0) {
+          await recoverStaleEmailSignUp(emailInput.trim().toLowerCase(), staleFields);
+          return;
+        }
 
         if (
           (refreshedUp?.status === 'missing_requirements' ||
@@ -1231,9 +1386,17 @@ function ClerkEmailOtpInnerForm({
       if (await completeSignUpAfterUpdate()) return;
 
       const refreshedUp = getLiveFutureSignUp(clerk, signUp);
+      const missingFields =
+        refreshedUp?.missingFields ?? clerk.client?.signUp?.missingFields ?? [];
+      const staleFields = findStaleSignUpFields(getClerkEnvironment(clerk), missingFields);
+      if (staleFields.length > 0) {
+        await recoverStaleEmailSignUp(emailInput.trim().toLowerCase(), staleFields);
+        return;
+      }
+
       onError(
         describeSignUpBlocker({
-          missingFields: refreshedUp?.missingFields ?? clerk.client?.signUp?.missingFields,
+          missingFields,
           unverifiedFields:
             refreshedUp?.unverifiedFields ?? clerk.client?.signUp?.unverifiedFields,
           fallback: 'Unable to finish account setup. Please try again.',
@@ -1630,6 +1793,7 @@ function ClerkSsoCallbackInner({
         await clerk.client?.reload().catch(() => {});
         let liveSignIn = getLiveFutureSignIn(clerk, signIn);
         let liveSignUp = getLiveFutureSignUp(clerk, signUp);
+        const clerkEnv = getClerkEnvironment(clerk);
 
         if (liveSignIn?.status === 'complete') {
           const { error } = await liveSignIn.finalize();
@@ -1642,40 +1806,12 @@ function ClerkSsoCallbackInner({
         }
 
         if (
-          liveSignUp?.isTransferable ||
-          clerk.client?.signUp?.verifications?.externalAccount?.status === 'transferable'
-        ) {
-          const { error: trErr } = await liveSignIn.create({ transfer: true });
-          if (trErr) {
-            failCallback(
-              formatClerkAuthError(trErr, 'Unable to complete Google sign-in transfer.')
-            );
-            return;
-          }
-          await clerk.client?.reload().catch(() => {});
-          liveSignIn = getLiveFutureSignIn(clerk, signIn);
-          if (liveSignIn?.protectCheck) {
-            await resolvePendingProtectCheckSafe(clerk, 'signIn').catch(() => {});
-            await clerk.client?.reload().catch(() => {});
-            liveSignIn = getLiveFutureSignIn(clerk, signIn);
-          }
-          if (liveSignIn?.status === 'complete') {
-            const { error } = await liveSignIn.finalize();
-            if (error) {
-              failCallback(formatClerkAuthError(error, 'Unable to finalize Google sign-in.'));
-              return;
-            }
-            await succeedCallback();
-            return;
-          }
-        }
-
-        if (
           liveSignIn?.isTransferable ||
           clerk.client?.signIn?.firstFactorVerification?.status === 'transferable'
         ) {
           setStatusMessage('Setting up your Zero Deposit account with Google...');
-          const { error: trErr } = await liveSignUp.create({ transfer: true });
+          const targetSignUp = liveSignUp ?? signUp;
+          const { error: trErr } = await targetSignUp.create({ transfer: true });
           if (trErr) {
             failCallback(
               formatClerkAuthError(
@@ -1725,6 +1861,17 @@ function ClerkSsoCallbackInner({
             await succeedCallback();
             return;
           }
+
+          const transferredMissing =
+            liveSignUp?.missingFields ?? clerk.client?.signUp?.missingFields ?? [];
+          const transferredStale = findStaleSignUpFields(clerkEnv, transferredMissing);
+          if (transferredStale.length > 0) {
+            await (liveSignUp ?? signUp)?.reset().catch(() => {});
+            failCallback(
+              formatStaleSignUpRecoveryMessage(transferredStale, 'click Continue with Google')
+            );
+            return;
+          }
         }
 
         if (liveSignUp?.status === 'complete') {
@@ -1735,6 +1882,35 @@ function ClerkSsoCallbackInner({
           }
           await succeedCallback();
           return;
+        }
+
+        if (
+          liveSignUp?.isTransferable ||
+          clerk.client?.signUp?.verifications?.externalAccount?.status === 'transferable'
+        ) {
+          const { error: trErr } = await liveSignIn.create({ transfer: true });
+          if (trErr) {
+            failCallback(
+              formatClerkAuthError(trErr, 'Unable to complete Google sign-in transfer.')
+            );
+            return;
+          }
+          await clerk.client?.reload().catch(() => {});
+          liveSignIn = getLiveFutureSignIn(clerk, signIn);
+          if (liveSignIn?.protectCheck) {
+            await resolvePendingProtectCheckSafe(clerk, 'signIn').catch(() => {});
+            await clerk.client?.reload().catch(() => {});
+            liveSignIn = getLiveFutureSignIn(clerk, signIn);
+          }
+          if (liveSignIn?.status === 'complete') {
+            const { error } = await liveSignIn.finalize();
+            if (error) {
+              failCallback(formatClerkAuthError(error, 'Unable to finalize Google sign-in.'));
+              return;
+            }
+            await succeedCallback();
+            return;
+          }
         }
 
         const existingSessionId =
@@ -1748,9 +1924,20 @@ function ClerkSsoCallbackInner({
           return;
         }
 
+        const fallbackMissing =
+          liveSignUp?.missingFields ?? clerk.client?.signUp?.missingFields ?? [];
+        const fallbackStale = findStaleSignUpFields(clerkEnv, fallbackMissing);
+        if (fallbackStale.length > 0) {
+          await (liveSignUp ?? signUp)?.reset().catch(() => {});
+          failCallback(
+            formatStaleSignUpRecoveryMessage(fallbackStale, 'click Continue with Google')
+          );
+          return;
+        }
+
         failCallback(
           describeSignUpBlocker({
-            missingFields: liveSignUp?.missingFields ?? clerk.client?.signUp?.missingFields,
+            missingFields: fallbackMissing,
             unverifiedFields:
               liveSignUp?.unverifiedFields ?? clerk.client?.signUp?.unverifiedFields,
             externalAccountError:
