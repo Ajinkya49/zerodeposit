@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import {
   buildClerkSsoUrls,
   classifyClerkPostPopupState,
+  describeSignUpBlocker,
   detectEmbeddedIframe,
   extractClerkParamsFromReturnUrl,
   formatClerkAuthError,
   isClerkIdentifierNotFound,
   isClerkPortalOrigin,
+  isReturningFromClerkCallback,
   isValidClerkPublishableKey,
+  parseMinPasswordLength,
 } from '../src/utils/clerkOAuthFlow';
 
 test('isValidClerkPublishableKey validates Clerk pk_test/pk_live formats', () => {
@@ -32,6 +35,14 @@ test('detectEmbeddedIframe handles top-level, iframe, and cross-origin SecurityE
     }),
     true
   );
+});
+
+test('isReturningFromClerkCallback recognizes Clerk redirect callback URL parameters', () => {
+  assert.equal(isReturningFromClerkCallback('?auth=clerk-callback'), true);
+  assert.equal(isReturningFromClerkCallback('?__clerk_created_session=sess_123'), true);
+  assert.equal(isReturningFromClerkCallback('?__clerk_status=verified'), true);
+  assert.equal(isReturningFromClerkCallback('?auth=signin'), false);
+  assert.equal(isReturningFromClerkCallback(''), false);
 });
 
 test('buildClerkSsoUrls normalizes trailing slash and returns callback URLs', () => {
@@ -81,6 +92,13 @@ test('classifyClerkPostPopupState handles signed-in, complete, transferable, and
   assert.equal(
     classifyClerkPostPopupState({
       isSignedIn: false,
+      signUpTransferable: true,
+    }),
+    'transfer_to_sign_in'
+  );
+  assert.equal(
+    classifyClerkPostPopupState({
+      isSignedIn: false,
       signInStatus: 'needs_identifier',
       signInTransferable: true,
     }),
@@ -107,7 +125,19 @@ test('classifyClerkPostPopupState handles signed-in, complete, transferable, and
   );
 });
 
-test('isClerkIdentifierNotFound and formatClerkAuthError handle Clerk Email OTP error shapes', () => {
+test('parseMinPasswordLength reads Clerk password settings cleanly with safe default', () => {
+  assert.equal(
+    parseMinPasswordLength({ userSettings: { passwordSettings: { minLength: 15 } } }),
+    15
+  );
+  assert.equal(
+    parseMinPasswordLength({ user_settings: { password_settings: { min_length: 12 } } }),
+    12
+  );
+  assert.equal(parseMinPasswordLength(null), 8);
+});
+
+test('isClerkIdentifierNotFound, formatClerkAuthError, and describeSignUpBlocker format Clerk errors cleanly', () => {
   assert.equal(
     isClerkIdentifierNotFound({ errors: [{ code: 'form_identifier_not_found' }] }),
     true
@@ -129,7 +159,25 @@ test('isClerkIdentifierNotFound and formatClerkAuthError handle Clerk Email OTP 
     /expired/
   );
   assert.equal(
+    formatClerkAuthError(
+      { errors: [{ code: 'form_password_length_too_short', longMessage: 'Passwords must be 15 characters or more.' }] },
+      'Fallback'
+    ),
+    'Passwords must be 15 characters or more.'
+  );
+  assert.equal(
     formatClerkAuthError({ message: 'Custom Clerk notice' }, 'Fallback'),
     'Custom Clerk notice'
   );
+  assert.equal(
+    describeSignUpBlocker({ missingFields: ['protect_check'] }),
+    'Could not finish sign-up: missing security verification.'
+  );
+  assert.equal(
+    describeSignUpBlocker({
+      externalAccountError: { errors: [{ code: 'external_account_exists' }] },
+    }),
+    'That Google account is already linked. Please continue with Google Sign-In or Email OTP.'
+  );
 });
+

@@ -2,6 +2,7 @@ export type ClerkPopupResolution =
   | 'exchange_active_session'
   | 'finalize_sign_in'
   | 'transfer_to_sign_up'
+  | 'transfer_to_sign_in'
   | 'finalize_sign_up'
   | 'activate_existing_session'
   | 'needs_more_steps'
@@ -39,6 +40,18 @@ export function detectEmbeddedIframe(win?: { self?: unknown; top?: unknown } | n
   } catch {
     return true;
   }
+}
+
+export function isReturningFromClerkCallback(search?: string): boolean {
+  const query =
+    search ?? (typeof window !== 'undefined' ? window.location.search : '');
+  if (!query) return false;
+  const params = new URLSearchParams(query);
+  return (
+    params.get('auth') === 'clerk-callback' ||
+    Boolean(params.get('__clerk_created_session')) ||
+    params.get('__clerk_status') === 'verified'
+  );
 }
 
 export function buildClerkSsoUrls(origin: string): {
@@ -103,6 +116,9 @@ export function classifyClerkPostPopupState(snapshot: ClerkAuthSnapshot): ClerkP
   if (snapshot.signInStatus === 'complete') {
     return 'finalize_sign_in';
   }
+  if (snapshot.signUpTransferable) {
+    return 'transfer_to_sign_in';
+  }
   if (snapshot.signInTransferable) {
     return 'transfer_to_sign_up';
   }
@@ -130,7 +146,13 @@ interface ClerkLikeErrorShape {
   code?: string;
   message?: string;
   longMessage?: string;
-  errors?: Array<{ code?: string; message?: string; longMessage?: string }>;
+  long_message?: string;
+  errors?: Array<{
+    code?: string;
+    message?: string;
+    longMessage?: string;
+    long_message?: string;
+  }>;
 }
 
 export function extractClerkErrorCode(err: unknown): string | null {
@@ -155,8 +177,46 @@ export function isClerkIdentifierNotFound(err: unknown): boolean {
   return /couldn't find your account|identifier not found/i.test(msg);
 }
 
+export function parseMinPasswordLength(env: unknown): number {
+  if (!env || typeof env !== 'object') return 8;
+  const record = env as Record<string, unknown>;
+  const userSettings = (record.userSettings ?? record.user_settings) as
+    | Record<string, unknown>
+    | undefined;
+  if (!userSettings) return 8;
+  const pwdSettings = (userSettings.passwordSettings ?? userSettings.password_settings) as
+    | Record<string, unknown>
+    | undefined;
+  const raw = pwdSettings?.minLength ?? pwdSettings?.min_length;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 6) {
+    return Math.min(Math.floor(raw), 128);
+  }
+  return 8;
+}
+
 export function formatClerkAuthError(err: unknown, fallback: string): string {
   const code = extractClerkErrorCode(err);
+  const rawMessage = (() => {
+    if (err && typeof err === 'object') {
+      const c = err as ClerkLikeErrorShape;
+      const first = Array.isArray(c.errors) ? c.errors[0] : undefined;
+      const msg =
+        first?.longMessage ||
+        first?.long_message ||
+        first?.message ||
+        c.longMessage ||
+        c.long_message ||
+        c.message;
+      if (typeof msg === 'string' && msg.trim()) {
+        return msg.trim();
+      }
+    }
+    if (err instanceof Error && err.message.trim()) {
+      return err.message.trim();
+    }
+    return '';
+  })();
+
   switch (code) {
     case 'form_code_incorrect':
       return 'Invalid 6-digit verification code. Please check your email inbox and try again.';
@@ -169,23 +229,59 @@ export function formatClerkAuthError(err: unknown, fallback: string): string {
     case 'form_password_pwned':
       return 'Please choose a stronger unique password to finish creating your account.';
     case 'form_password_length_too_short':
-      return 'Password must be at least 8 characters long.';
+      return rawMessage || 'Password does not meet the minimum character requirement.';
     case 'form_param_format_invalid':
-      return 'Please enter a valid email address.';
+      return rawMessage || 'Please enter a valid email address.';
+    case 'oauth_access_denied':
+      return 'Google Sign-In was cancelled before granting access. Please try again.';
+    case 'external_account_exists':
+      return 'That Google account is already linked. Please continue with Google Sign-In or Email OTP.';
+    case 'captcha_unavailable':
+    case 'captcha_invalid':
+      return 'Security verification could not complete. Please refresh and try again.';
     default:
       break;
   }
 
-  if (err && typeof err === 'object') {
-    const c = err as ClerkLikeErrorShape;
-    const first = Array.isArray(c.errors) ? c.errors[0] : undefined;
-    const msg = first?.longMessage || first?.message || c.longMessage || c.message;
-    if (typeof msg === 'string' && msg.trim()) {
-      return msg.trim();
-    }
+  return rawMessage || fallback;
+}
+
+export function describeSignUpBlocker(opts: {
+  missingFields?: string[] | null;
+  unverifiedFields?: string[] | null;
+  externalAccountError?: unknown;
+  firstFactorError?: unknown;
+  fallback?: string;
+}): string {
+  const {
+    missingFields = [],
+    unverifiedFields = [],
+    externalAccountError,
+    firstFactorError,
+    fallback = 'Additional verification is required to complete sign-up.',
+  } = opts;
+
+  if (externalAccountError) {
+    const formatted = formatClerkAuthError(externalAccountError, '');
+    if (formatted) return formatted;
   }
-  if (err instanceof Error && err.message.trim()) {
-    return err.message.trim();
+  if (firstFactorError) {
+    const formatted = formatClerkAuthError(firstFactorError, '');
+    if (formatted) return formatted;
+  }
+  if (missingFields && missingFields.length > 0) {
+    const readable = missingFields.map((field) => {
+      if (field === 'protect_check') return 'security verification';
+      if (field === 'email_address') return 'email address';
+      if (field === 'first_name') return 'first name';
+      if (field === 'last_name') return 'last name';
+      return field.replace(/_/g, ' ');
+    });
+    return `Could not finish sign-up: missing ${readable.join(', ')}.`;
+  }
+  if (unverifiedFields && unverifiedFields.length > 0) {
+    return `Verification still pending for ${unverifiedFields.map((f) => f.replace(/_/g, ' ')).join(', ')}.`;
   }
   return fallback;
 }
+

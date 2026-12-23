@@ -8,16 +8,21 @@ import { LandingPage } from './components/LandingPage';
 import { LeaseDetailView } from './components/LeaseDetailView';
 import { useAuth } from './context/AuthContext';
 import { LeaseClaim, LeaseRecord, SAMPLE_LEASES } from './data/leases';
+import { isReturningFromClerkCallback } from './utils/clerkOAuthFlow';
 
 type ActiveRoute = 'landing' | 'sample-detail' | 'signin' | 'workspace';
 
 function AppRoutes() {
   const { session, pendingInviteToken, setPendingInviteToken } = useAuth();
+  const [returningFromClerkCb, setReturningFromClerkCb] = useState<boolean>(() =>
+    typeof window !== 'undefined' && isReturningFromClerkCallback(window.location.search)
+  );
   const [route, setRoute] = useState<ActiveRoute>(() => {
     if (pendingInviteToken) return 'workspace';
     if (
       typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('auth') === 'signin'
+      (new URLSearchParams(window.location.search).get('auth') === 'signin' ||
+        isReturningFromClerkCallback(window.location.search))
     ) {
       return 'signin';
     }
@@ -47,13 +52,14 @@ function AppRoutes() {
   }, []);
 
   useEffect(() => {
-    if (session && (route === 'signin' || isSsoCallback)) {
+    if (session && (route === 'signin' || isSsoCallback || returningFromClerkCb)) {
       setIsSsoCallback(false);
+      setReturningFromClerkCb(false);
       setInviteTitle(null);
       setAuthError(null);
       setRoute('workspace');
     }
-  }, [session, route, isSsoCallback]);
+  }, [session, route, isSsoCallback, returningFromClerkCb]);
 
   useEffect(() => {
     if (pendingInviteToken && route === 'landing') {
